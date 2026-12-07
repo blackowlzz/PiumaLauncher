@@ -1,10 +1,10 @@
 <script lang="ts" module>
   import type { ComponentProps } from 'svelte'
-  import Icon from './Icon.svelte'
+  import NavIcon from './NavIcon.svelte'
 
   export type SectionCard = {
     id: string
-    icon: ComponentProps<typeof Icon>['name']
+    icon: ComponentProps<typeof NavIcon>['name']
     title: string
     sub: string
     tag?: string
@@ -15,6 +15,7 @@
 </script>
 
 <script lang="ts">
+  import Icon from './Icon.svelte'
   import PixelField from './PixelField.svelte'
   import { reveal } from './actions'
 
@@ -25,7 +26,7 @@
   {#each cards as c, n (c.id)}
     <button class="scard" class:danger={c.danger} class:s2={c.span === 2} class:s3={c.span === 3} class:art={c.field !== undefined} use:reveal={n} onclick={() => onselect(c.id)}>
       {#if c.field !== undefined}<span class="field"><PixelField level={c.field} /></span>{/if}
-      <span class="si"><Icon name={c.icon} size={26} /></span>
+      <span class="si"><NavIcon name={c.icon} size={24} bare /></span>
       <span class="go"><Icon name="chevron" size={16} /></span>
       <span class="st">{c.title}{#if c.tag}<span class="tag">{c.tag}</span>{/if}</span>
       <span class="ss">{c.sub}</span>

@@ -21,9 +21,9 @@
         else if (p.type === 'drop') {
           over = false
           const pack = p.paths.find(isPack)
-          if (pack && !app.installingId) {
+          if (pack) {
             app.page = 'library'
-            importPack(() => api.importMrpackFile(pack))
+            importPack((job) => api.importMrpackFile(job, pack))
           }
         }
       })

@@ -11,7 +11,7 @@
   import { reveal } from './actions'
   import { locale, t } from './i18n.svelte'
   import { onMount } from 'svelte'
-  import { activeAccount, app, installModpack, isBusy, openInstance, openProject, play, playInfo, playedTodaySecs, refreshEffective, refreshStartup, seconds, selectedInstance, stop, weeklyPlaytime } from './store.svelte'
+  import { activeAccount, app, installOrOpenPack, packBusy, packHasUpdate, packInstance, isBusy, openInstance, openProject, play, playInfo, playedTodaySecs, refreshEffective, refreshStartup, seconds, selectedInstance, stop, weeklyPlaytime } from './store.svelte'
   import { formatDuration, loaderNames, profileName } from './meta'
 
   const inst = $derived(selectedInstance())
@@ -136,8 +136,8 @@
         <div class="ct">{current.title}</div>
         <div class="cb">{t('by {author}', { author: current.author })}</div>
         <div class="row">
-          <button class="glass" onclick={() => installModpack(current.projectId, undefined, current.latestMc)} disabled={app.installingId !== null}>
-            {app.installingId === current.projectId ? t('Installing…') : t('Install')}
+          <button class="glass" onclick={() => installOrOpenPack(current.projectId, undefined, current.latestMc, current.title)} disabled={packBusy(current.projectId)}>
+            {packBusy(current.projectId) ? t('Installing…') : packHasUpdate(current.projectId) ? t('Update') : packInstance(current.projectId) ? t('Installed') : t('Install')}
           </button>
           <button class="glass" onclick={() => openProject(current)}>{t('Details')}</button>
         </div>
@@ -187,7 +187,7 @@
   <Strip icon="flame" title={t('Popular modpacks')} action={t('View all')} onAction={() => (app.page = 'explore')}>
     {#each app.featured as h, n (h.projectId)}
       <div use:reveal={n}>
-        <ProjectCard hit={h} busy={app.installingId === h.projectId} disabled={app.installingId !== null} onInstall={() => installModpack(h.projectId, undefined, h.latestMc)} onOpen={() => openProject(h)} />
+        <ProjectCard hit={h} busy={packBusy(h.projectId)} disabled={packBusy(h.projectId)} installed={!!packInstance(h.projectId)} update={packHasUpdate(h.projectId)} onInstall={() => installOrOpenPack(h.projectId, undefined, h.latestMc, h.title)} onOpen={() => openProject(h)} />
       </div>
     {/each}
   </Strip>

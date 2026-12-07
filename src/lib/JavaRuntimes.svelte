@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { api, type RuntimeEntry } from './api'
-  import { stageText, t } from './i18n.svelte'
-  import { app, askConfirm, installRuntime, notify, reloadRuntimes, saveSettings, updateRuntime } from './store.svelte'
+  import { t } from './i18n.svelte'
+  import { app, askConfirm, cancelJob, installRuntime, javaJob, jobStatus, notify, reloadRuntimes, saveSettings, updateRuntime } from './store.svelte'
 
   let { onchange }: { onchange?: () => void } = $props()
 
@@ -17,7 +17,7 @@
 
   const ESSENTIAL = new Set(['graalvm-25', 'graalvm-21', 'temurin-8'])
   const rank = (r: RuntimeEntry) => (r.flavor === 'graalvm' ? 1000 : 0) + r.major
-  const shown = (r: RuntimeEntry) => ESSENTIAL.has(r.id) || r.installed || app.settings.preferredJava === r.id || app.javaBusy === r.id
+  const shown = (r: RuntimeEntry) => ESSENTIAL.has(r.id) || r.installed || app.settings.preferredJava === r.id || !!javaJob(r.id)
   const main = $derived(app.runtimes.filter(shown).sort((a, b) => rank(b) - rank(a)))
   const others = $derived(app.runtimes.filter((r) => !shown(r)).sort((a, b) => rank(b) - rank(a)))
   let showOthers = $state(false)
@@ -56,6 +56,7 @@
 
 {#snippet runtime(r: RuntimeEntry)}
   {@const u = r.installed ? pending(r) : undefined}
+  {@const job = javaJob(r.id)}
   <div class="item">
     <div class="txt">
       <div class="n">
@@ -65,8 +66,8 @@
         {#if u}<span class="tag new">{t('Update available')}</span>{/if}
       </div>
       <div class="d">
-        {#if app.javaBusy === r.id}
-          {app.install ? `${stageText(app.install.stage)}${app.install.total > 0 ? ` · ${Math.round((app.install.done / app.install.total) * 100)}%` : ''}` : t('Installing…')}
+        {#if job}
+          {job.cancelling ? t('Cancelling…') : jobStatus(job)}
         {:else if r.installed}
           {r.version}{#if u?.latest}<span class="to"> → {u.latest}</span>{/if} · {note(r)}
         {:else}
@@ -75,14 +76,16 @@
       </div>
     </div>
     <div class="acts">
-      {#if r.installed}
-        {#if u}<button class="primary" onclick={() => update(r)} disabled={app.javaBusy !== null}>{app.javaBusy === r.id ? t('Installing…') : t('Update')}</button>{/if}
+      {#if job}
+        <button onclick={() => cancelJob(job.id)} disabled={job.cancelling}>{job.cancelling ? t('Cancelling…') : t('Cancel')}</button>
+      {:else if r.installed}
+        {#if u}<button class="primary" onclick={() => update(r)}>{t('Update')}</button>{/if}
         <button class:primary={!u && app.settings.preferredJava !== r.id} onclick={() => toggleDefault(r)}>
           {app.settings.preferredJava === r.id ? t('Remove default') : t('Set as default')}
         </button>
         <button class="ghost" onclick={() => remove(r)}>{t('Delete')}</button>
       {:else}
-        <button onclick={() => install(r)} disabled={app.javaBusy !== null}>{app.javaBusy === r.id ? t('Installing…') : t('Install')}</button>
+        <button onclick={() => install(r)}>{t('Install')}</button>
       {/if}
     </div>
   </div>

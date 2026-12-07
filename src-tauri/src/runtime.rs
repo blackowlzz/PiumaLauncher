@@ -1,6 +1,8 @@
 
+use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use serde::{Deserialize, Serialize};
 
@@ -77,6 +79,28 @@ struct Download {
     sha256: String,
     size: Option<u64>,
     version: Option<String>,
+    zip: bool,
+}
+
+const GDS: &str = "https://gds.oracle.com/api/20220101/artifacts";
+const GDS_GRAALVM: &str = "D53FAE8052773FFAE0530F15000AA6C6";
+
+#[derive(Deserialize)]
+struct GdsList {
+    items: Vec<GdsArtifact>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GdsArtifact {
+    id: String,
+    checksum: String,
+    is_license_implicitly_accepted: bool,
+    metadata: Vec<GdsMeta>,
+}
+#[derive(Deserialize)]
+struct GdsMeta {
+    key: String,
+    value: String,
 }
 
 #[derive(Deserialize)]
@@ -111,19 +135,53 @@ fn graal_url(major: u32, channel: &str, release: &str) -> Result<String> {
 async fn graal_sum(client: &reqwest::Client, url: &str) -> Result<String> {
     let sum = net::get_text(client, &format!("{url}.sha256")).await?;
     let sha256 = sum.split_whitespace().next().unwrap_or_default().to_lowercase();
-    if sha256.len() != 64 || !sha256.chars().all(|c| c.is_ascii_hexdigit()) {
+    if !is_sha256(&sha256) {
         return Err(Error::msg("invalid GraalVM checksum"));
     }
     Ok(sha256)
+}
+
+fn is_sha256(s: &str) -> bool {
+    s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+fn gds_pick(list: GdsList, major: u32) -> Option<(String, String, String)> {
+    let stream = format!("{major}.0.");
+    list.items
+        .into_iter()
+        .filter(|a| a.is_license_implicitly_accepted && is_sha256(&a.checksum) && !a.id.is_empty() && a.id.chars().all(|c| c.is_ascii_alphanumeric()))
+        .filter_map(|a| {
+            let version = a.metadata.into_iter().find(|m| m.key == "version")?.value;
+            version.starts_with(&stream).then(|| (a.id, a.checksum.to_lowercase(), version))
+        })
+        .max_by(|a, b| version_key(&a.2).cmp(&version_key(&b.2)))
+}
+
+async fn graal_gds(client: &reqwest::Client, major: u32, os: &str, arch: &str) -> Result<Option<Download>> {
+    let arch = if arch == "x64" { "amd64" } else { arch };
+    let api = format!(
+        "{GDS}?productId={GDS_GRAALVM}&metadata=java:jdk{major}&metadata=os:{os}&metadata=arch:{arch}&metadata=edition:ee&metadata=isBase:True&status=PUBLISHED&sortBy=timeCreated&sortOrder=DESC&limit=50"
+    );
+    let list: GdsList = serde_json::from_str(&net::get_text(client, &api).await?)?;
+    Ok(gds_pick(list, major).map(|(id, sha256, version)| Download {
+        url: format!("{GDS}/{id}/content"),
+        sha256,
+        size: None,
+        version: Some(version),
+        zip: os == "windows",
+    }))
 }
 
 async fn resolve(client: &reqwest::Client, flavor: Flavor, major: u32) -> Result<Download> {
     let (os, arch) = target().ok_or_else(|| Error::msg("this system isn't supported for automatic Java download"))?;
     match flavor {
         Flavor::Graal => {
+            if let Ok(Some(dl)) = graal_gds(client, major, os, arch).await {
+                return Ok(dl);
+            }
             let url = graal_url(major, "latest", &major.to_string())?;
             let sha256 = graal_sum(client, &url).await?;
-            Ok(Download { url, sha256, size: None, version: None })
+            Ok(Download { zip: url.ends_with(".zip"), url, sha256, size: None, version: None })
         }
         Flavor::Temurin => {
             let api = format!(
@@ -135,7 +193,13 @@ async fn resolve(client: &reqwest::Client, flavor: Flavor, major: u32) -> Result
                 .next()
                 .ok_or_else(|| Error::msg(format!("Temurin {major} isn't available for this system")))?;
             let pkg = asset.binary.package;
-            Ok(Download { url: pkg.link, sha256: pkg.checksum, size: pkg.size, version: Some(asset.version.openjdk_version) })
+            Ok(Download {
+                zip: pkg.link.ends_with(".zip"),
+                url: pkg.link,
+                sha256: pkg.checksum.to_lowercase(),
+                size: pkg.size,
+                version: Some(asset.version.openjdk_version),
+            })
         }
     }
 }
@@ -175,6 +239,9 @@ async fn install(
     force: bool,
     progress: &(dyn Fn(&str, u32, u32) + Sync),
 ) -> Result<JavaInstall> {
+    static LOCKS: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(Default::default);
+    let lock = LOCKS.lock().unwrap().entry(runtime_id(flavor, major)).or_default().clone();
+    let _held = lock.lock().await;
     let home = home_dir(flavor, major);
     if !force && java_bin(&home).is_file() {
         if let Some(found) = java::probe(&java_bin(&home)).await {
@@ -185,7 +252,7 @@ async fn install(
     let stage = format!("Downloading {} {major}", flavor.label());
     progress(&stage, 0, 100);
     let dl = resolve(client, flavor, major).await?;
-    let ext = if dl.url.ends_with(".zip") { "zip" } else { "tar.gz" };
+    let ext = if dl.zip { "zip" } else { "tar.gz" };
     let archive = paths::runtimes().join(".download").join(format!("{}-{major}.{ext}", flavor.slug()));
     let job = Job { url: dl.url, path: archive.clone(), check: Check::Sha256(dl.sha256.clone()), size: dl.size };
     let _ = tokio::fs::remove_file(&archive).await;
@@ -199,6 +266,10 @@ async fn install(
         }
     }))
     .await?;
+    if let Err(e) = net::check_cancelled() {
+        let _ = tokio::fs::remove_file(&archive).await;
+        return Err(e);
+    }
 
     progress(&format!("Installing {} {major}", flavor.label()), 0, 0);
     let staging = paths::runtimes().join(format!(".{}-{major}.tmp", flavor.slug()));
@@ -338,12 +409,16 @@ async fn outdated(client: &reqwest::Client, flavor: Flavor, major: u32) -> Optio
     }
     let current = java::probe(&bin).await?;
     let latest = resolve(client, flavor, major).await.ok()?;
+    let stamp = std::fs::read_to_string(home.join(STAMP)).ok().map(|s| s.trim().to_lowercase());
+    if stamp.as_deref() == Some(latest.sha256.as_str()) {
+        return None;
+    }
     let newer = match &latest.version {
         Some(v) => version_key(v) > version_key(&current.version),
         None => {
-            let have = match std::fs::read_to_string(home.join(STAMP)) {
-                Ok(s) => s.trim().to_lowercase(),
-                Err(_) => {
+            let have = match stamp {
+                Some(s) => s,
+                None => {
                     let sum = graal_sum(client, &graal_url(major, "archive", &current.version).ok()?).await.ok()?;
                     if sum == latest.sha256 {
                         let _ = std::fs::write(home.join(STAMP), &sum);
@@ -453,10 +528,52 @@ mod tests {
     }
 
     #[test]
+    fn gds_picks_newest_free_release() {
+        let sum = |c: char| c.to_string().repeat(64);
+        let item = |id: &str, version: &str, free: bool, c: char| {
+            format!(r#"{{"id":"{id}","checksum":"{}","isLicenseImplicitlyAccepted":{free},"metadata":[{{"key":"os","value":"linux"}},{{"key":"version","value":"{version}"}}]}}"#, sum(c))
+        };
+        let json = format!(
+            r#"{{"items":[{},{},{},{},{}]}}"#,
+            item("A1", "25.6.5.1", true, 'a'),
+            item("B2", "25.0.5.1", true, 'b'),
+            item("C3", "25.0.5.0.3", true, 'c'),
+            item("D4", "25.0.6", false, 'd'),
+            item("E/5", "25.0.9", true, 'e'),
+        );
+        let picked = gds_pick(serde_json::from_str(&json).unwrap(), 25).unwrap();
+        assert_eq!(picked, ("B2".to_string(), sum('b'), "25.0.5.1".to_string()));
+        let none = format!(r#"{{"items":[{}]}}"#, item("X1", "21.0.13.1", false, 'f'));
+        assert!(gds_pick(serde_json::from_str(&none).unwrap(), 21).is_none());
+    }
+
+    #[test]
     fn strip_rejects_traversal() {
         assert_eq!(stripped(Path::new("jdk-21/bin/java")), Some(PathBuf::from("bin/java")));
         assert_eq!(stripped(Path::new("jdk-21")), None);
         assert_eq!(stripped(Path::new("jdk-21/../evil")), None);
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn runtime_install_cancels_cleanly() {
+        let home = home_dir(Flavor::Temurin, 25);
+        assert!(!home.exists());
+        let progress = |_: &str, done: u32, total: u32| {
+            if total == 100 && done >= 5 {
+                net::cancel("cancel-test");
+            }
+        };
+        let result = net::cancellable("cancel-test", install_by_id(&net::client(), "temurin", 25, false, &progress)).await;
+        assert_eq!(result.unwrap_err().to_string(), net::CANCELLED);
+        assert!(!home.exists());
+        let leftovers: Vec<_> = std::fs::read_dir(paths::runtimes().join(".download"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.file_name())
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
     }
 
     #[tokio::test]

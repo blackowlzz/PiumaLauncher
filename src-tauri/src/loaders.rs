@@ -264,6 +264,9 @@ async fn install_forge_like(
     )
     .await?;
 
+    static INSTALLER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _held = INSTALLER.lock().await;
+    net::check_cancelled()?;
     let reader = jar.clone();
     let id = tokio::task::spawn_blocking(move || installer_version_id(&reader))
         .await
@@ -284,7 +287,7 @@ async fn install_forge_like(
     }
 
     progress("Installing the loader", 0, 0);
-    let output = tokio::process::Command::new(&java.path)
+    let run = tokio::process::Command::new(&java.path)
         .arg("-jar")
         .arg(&jar)
         .arg("--installClient")
@@ -292,8 +295,14 @@ async fn install_forge_like(
         .current_dir(&root)
         .stdin(std::process::Stdio::null())
         .kill_on_drop(true)
-        .output()
-        .await?;
+        .output();
+    tokio::pin!(run);
+    let output = loop {
+        tokio::select! {
+            out = &mut run => break out?,
+            _ = tokio::time::sleep(std::time::Duration::from_millis(250)) => net::check_cancelled()?,
+        }
+    };
     if !output.status.success() || !version_dir.join(format!("{id}.json")).is_file() {
         let log = format!("{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
         let tail: Vec<&str> = log.lines().rev().filter(|l| !l.trim().is_empty()).take(3).collect();

@@ -868,4 +868,6 @@ export const sq: Record<string, string> = {
   "{n} Java versions can be updated, with better performance and security fixes.": "{n} versione të Java-s mund të përditësohen, me performancë më të mirë dhe rregullime sigurie.",
   "Close the game before updating Java": "Mbyll lojën para se të përditësosh Java-n",
   "Learn more": "Mëso më shumë",
+  "{n} in progress": "{n} në vazhdim",
+  "Modpack": "Modpack",
 }

@@ -868,4 +868,6 @@ export const bg: Record<string, string> = {
   "{n} Java versions can be updated, with better performance and security fixes.": "Версии на Java за обновяване: {n}. Носят по-добра производителност и поправки по сигурността.",
   "Close the game before updating Java": "Затвори играта, преди да обновиш Java",
   "Learn more": "Научи повече",
+  "{n} in progress": "В процес: {n}",
+  "Modpack": "Модпак",
 }

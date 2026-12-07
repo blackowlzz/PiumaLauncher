@@ -48,14 +48,14 @@ pub fn list_instances() -> Vec<Instance> {
 }
 
 #[tauri::command]
-pub async fn create_instance(app: AppHandle, name: String, mc_version: String, loader: Loader) -> Result<Instance> {
+pub async fn create_instance(app: AppHandle, job: String, name: String, mc_version: String, loader: Loader) -> Result<Instance> {
     if name.trim().is_empty() {
         return Err(Error::msg("Give the instance a name"));
     }
     let (loader_version, launch_version) = match loader {
         Loader::Vanilla => (None, None),
         _ => {
-            let installed = net::cancellable(loaders::install(&net::client(), loader, &mc_version, None, &progress_emitter(&app))).await?;
+            let installed = net::cancellable(&job, loaders::install(&net::client(), loader, &mc_version, None, &progress_emitter(&app, &job))).await?;
             (Some(installed.loader_version), Some(installed.id))
         }
     };
@@ -152,8 +152,8 @@ pub async fn list_runtimes() -> Vec<runtime::RuntimeEntry> {
 }
 
 #[tauri::command]
-pub async fn install_runtime(app: AppHandle, flavor: String, major: u32) -> Result<JavaInstall> {
-    runtime::install_by_id(&net::client(), &flavor, major, false, &progress_emitter(&app)).await
+pub async fn install_runtime(app: AppHandle, job: String, flavor: String, major: u32) -> Result<JavaInstall> {
+    net::cancellable(&job, runtime::install_by_id(&net::client(), &flavor, major, false, &progress_emitter(&app, &job))).await
 }
 
 #[tauri::command]
@@ -165,11 +165,11 @@ pub async fn runtime_updates() -> Vec<runtime::RuntimeUpdate> {
 }
 
 #[tauri::command]
-pub async fn update_runtime(app: AppHandle, flavor: String, major: u32) -> Result<JavaInstall> {
+pub async fn update_runtime(app: AppHandle, job: String, flavor: String, major: u32) -> Result<JavaInstall> {
     if update::games_running(&app) {
         return Err(Error::msg("Close the game before updating Java"));
     }
-    runtime::install_by_id(&net::client(), &flavor, major, true, &progress_emitter(&app)).await
+    net::cancellable(&job, runtime::install_by_id(&net::client(), &flavor, major, true, &progress_emitter(&app, &job))).await
 }
 
 #[tauri::command]
@@ -228,8 +228,8 @@ pub async fn scan_launchers(folder: Option<String>) -> Vec<migrate::Found> {
 }
 
 #[tauri::command]
-pub async fn import_from_launcher(app: AppHandle, choice: migrate::Choice, folder: Option<String>) -> Result<Instance> {
-    migrate::import(&net::client(), choice, folder, &progress_emitter(&app)).await
+pub async fn import_from_launcher(app: AppHandle, job: String, choice: migrate::Choice, folder: Option<String>) -> Result<Instance> {
+    migrate::import(&net::client(), choice, folder, &progress_emitter(&app, &job)).await
 }
 
 #[tauri::command]
@@ -256,8 +256,8 @@ pub fn open_console(app: AppHandle, instance_id: String) -> Result<()> {
 }
 
 #[tauri::command]
-pub async fn apply_crash_fix(app: AppHandle, instance_id: String) -> Result<()> {
-    crash::apply(&net::client(), &instance_id, &progress_emitter(&app)).await
+pub async fn apply_crash_fix(app: AppHandle, job: String, instance_id: String) -> Result<()> {
+    crash::apply(&net::client(), &instance_id, &progress_emitter(&app, &job)).await
 }
 
 #[tauri::command(async)]
@@ -312,30 +312,30 @@ pub async fn create_shortcut(instance_id: String) -> Result<()> {
 }
 
 #[tauri::command]
-pub async fn export_mrpack(app: AppHandle, instance_id: String, options: share::ExportOptions) -> Result<share::Exported> {
+pub async fn export_mrpack(app: AppHandle, job: String, instance_id: String, options: share::ExportOptions) -> Result<share::Exported> {
     let inst = instance::get(&instance_id)?;
-    share::export(&net::client(), &inst, options, &progress_emitter(&app)).await
+    share::export(&net::client(), &inst, options, &progress_emitter(&app, &job)).await
 }
 
 #[tauri::command]
-pub async fn share_code(app: AppHandle, instance_id: String, server: Option<String>) -> Result<share::ShareCode> {
+pub async fn share_code(app: AppHandle, job: String, instance_id: String, server: Option<String>) -> Result<share::ShareCode> {
     let inst = instance::get(&instance_id)?;
-    share::share_code(&net::client(), &inst, server.as_deref(), &progress_emitter(&app)).await
+    share::share_code(&net::client(), &inst, server.as_deref(), &progress_emitter(&app, &job)).await
 }
 
 #[tauri::command]
-pub async fn import_share_code(app: AppHandle, code: String) -> Result<share::Imported> {
-    net::cancellable(share::import_code(&net::client(), &code, &progress_emitter(&app))).await
+pub async fn import_share_code(app: AppHandle, job: String, code: String) -> Result<share::Imported> {
+    net::cancellable(&job, share::import_code(&net::client(), &code, &progress_emitter(&app, &job))).await
 }
 
 #[tauri::command]
-pub async fn import_modrinth_link(app: AppHandle, link: String) -> Result<share::Imported> {
-    net::cancellable(share::import_link(&net::client(), &link, &progress_emitter(&app))).await
+pub async fn import_modrinth_link(app: AppHandle, job: String, link: String) -> Result<share::Imported> {
+    net::cancellable(&job, share::import_link(&net::client(), &link, &progress_emitter(&app, &job))).await
 }
 
 #[tauri::command]
-pub async fn import_mrpack_file(app: AppHandle, path: String) -> Result<share::Imported> {
-    net::cancellable(share::import_file(&net::client(), std::path::Path::new(&path), &progress_emitter(&app))).await
+pub async fn import_mrpack_file(app: AppHandle, job: String, path: String) -> Result<share::Imported> {
+    net::cancellable(&job, share::import_file(&net::client(), std::path::Path::new(&path), &progress_emitter(&app, &job))).await
 }
 
 #[tauri::command]
@@ -343,7 +343,9 @@ pub async fn import_mrpack_bytes(app: AppHandle, request: tauri::ipc::Request<'_
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err(Error::msg("Choose a .mrpack file"));
     };
-    net::cancellable(share::import_bytes(&net::client(), bytes, &progress_emitter(&app))).await
+    let job = request.headers().get("job").and_then(|v| v.to_str().ok()).unwrap_or("import").to_string();
+    let emit = progress_emitter(&app, &job);
+    net::cancellable(&job, share::import_bytes(&net::client(), bytes, &emit)).await
 }
 
 #[tauri::command(async)]
@@ -362,14 +364,15 @@ pub fn running_instances(running: State<'_, Running>) -> Vec<String> {
 
 #[derive(Serialize, Clone)]
 struct InstallProgress<'a> {
+    job: &'a str,
     stage: &'a str,
     done: u32,
     total: u32,
 }
 
-fn progress_emitter(app: &AppHandle) -> impl Fn(&str, u32, u32) + Sync + '_ {
+fn progress_emitter<'a>(app: &'a AppHandle, job: &'a str) -> impl Fn(&str, u32, u32) + Sync + 'a {
     move |stage, done, total| {
-        let _ = app.emit("install-progress", InstallProgress { stage, done, total });
+        let _ = app.emit("install-progress", InstallProgress { job, stage, done, total });
     }
 }
 
@@ -407,8 +410,8 @@ pub fn open_url(url: String) -> Result<()> {
 }
 
 #[tauri::command]
-pub async fn install_modpack(app: AppHandle, project_id: String, version_id: Option<String>, mc_version: Option<String>) -> Result<Instance> {
-    net::cancellable(modrinth::install_modpack(&net::client(), &project_id, version_id.as_deref(), mc_version.as_deref(), &progress_emitter(&app))).await
+pub async fn install_modpack(app: AppHandle, job: String, project_id: String, version_id: Option<String>, mc_version: Option<String>) -> Result<Instance> {
+    net::cancellable(&job, modrinth::install_modpack(&net::client(), &project_id, version_id.as_deref(), mc_version.as_deref(), &progress_emitter(&app, &job))).await
 }
 
 #[tauri::command(async)]
@@ -475,8 +478,8 @@ pub fn power_info() -> Option<crate::power::PowerInfo> {
 }
 
 #[tauri::command]
-pub fn cancel_install() -> bool {
-    net::cancel()
+pub fn cancel_install(job: String) -> bool {
+    net::cancel(&job)
 }
 
 #[tauri::command]
@@ -508,18 +511,18 @@ pub async fn modpack_updates() -> std::collections::HashMap<String, modrinth::Pa
 }
 
 #[tauri::command]
-pub async fn update_modpack(app: AppHandle, running: State<'_, Running>, instance_id: String, version_id: Option<String>) -> Result<Instance> {
+pub async fn update_modpack(app: AppHandle, running: State<'_, Running>, job: String, instance_id: String, version_id: Option<String>) -> Result<Instance> {
     not_running(&running, &instance_id)?;
     let inst = instance::get(&instance_id)?;
-    backup_before_change(&app, &running, &inst.id, Content::Mods).await;
-    net::cancellable(modrinth::update_modpack(&net::client(), &inst, version_id.as_deref(), &progress_emitter(&app))).await
+    backup_before_change(&app, &running, &job, &inst.id, Content::Mods).await;
+    net::cancellable(&job, modrinth::update_modpack(&net::client(), &inst, version_id.as_deref(), &progress_emitter(&app, &job))).await
 }
 
 #[tauri::command]
-pub async fn install_content(app: AppHandle, running: State<'_, Running>, instance_id: String, project_id: String, kind: Content, version_id: Option<String>) -> Result<Vec<String>> {
+pub async fn install_content(app: AppHandle, running: State<'_, Running>, job: String, instance_id: String, project_id: String, kind: Content, version_id: Option<String>) -> Result<Vec<String>> {
     let inst = instance::get(&instance_id)?;
-    backup_before_change(&app, &running, &inst.id, kind).await;
-    net::cancellable(modrinth::install_content(&net::client(), &inst, &project_id, kind, version_id.as_deref(), &progress_emitter(&app))).await
+    backup_before_change(&app, &running, &job, &inst.id, kind).await;
+    net::cancellable(&job, modrinth::install_content(&net::client(), &inst, &project_id, kind, version_id.as_deref(), &progress_emitter(&app, &job))).await
 }
 
 #[tauri::command(async)]
@@ -540,10 +543,10 @@ pub async fn installed_projects(instance_id: String, kind: Content, updates: boo
 }
 
 #[tauri::command]
-pub async fn update_content(app: AppHandle, running: State<'_, Running>, instance_id: String, kind: Content, file_name: String) -> Result<String> {
+pub async fn update_content(app: AppHandle, running: State<'_, Running>, job: String, instance_id: String, kind: Content, file_name: String) -> Result<String> {
     let inst = instance::get(&instance_id)?;
-    backup_before_change(&app, &running, &inst.id, kind).await;
-    net::cancellable(modrinth::update_content(&net::client(), &inst, kind, &file_name)).await
+    backup_before_change(&app, &running, &job, &inst.id, kind).await;
+    net::cancellable(&job, modrinth::update_content(&net::client(), &inst, kind, &file_name)).await
 }
 
 #[tauri::command(async)]
@@ -564,14 +567,15 @@ pub fn remove_content(running: State<'_, Running>, instance_id: String, kind: Co
     modrinth::remove_content(&instance_id, kind, &file_name)
 }
 
-async fn backup_before_change(app: &AppHandle, running: &State<'_, Running>, instance_id: &str, kind: Content) {
+async fn backup_before_change(app: &AppHandle, running: &State<'_, Running>, job: &str, instance_id: &str, kind: Content) {
     if kind != Content::Mods || running.0.lock().unwrap().contains_key(instance_id) {
         return;
     }
     let id = instance_id.to_string();
+    let job = job.to_string();
     let app = app.clone();
     let _ = tokio::task::spawn_blocking(move || {
-        let emit = progress_emitter(&app);
+        let emit = progress_emitter(&app, &job);
         backup::auto(&id, "update", &|done, total| emit("Backing up worlds", done, total))
     })
     .await;

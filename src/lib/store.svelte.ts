@@ -1,5 +1,5 @@
 import { listen } from '@tauri-apps/api/event'
-import { loadLanguage, t, translateError } from './i18n.svelte'
+import { loadLanguage, stageText, t, translateError } from './i18n.svelte'
 import type { MenuItem } from './contextmenu'
 import { ping, serverKey } from './serverstatus.svelte'
 import { contentKindOf, formatDuration } from './meta'
@@ -53,9 +53,8 @@ export const app = $state({
   loaded: false,
   settings: defaultSettings() as Settings,
   versionImages: {} as Record<string, string>,
-  install: null as InstallProgress | null,
+  jobs: {} as Record<string, Job>,
   runtimes: [] as RuntimeEntry[],
-  javaBusy: null as string | null,
   javaUpdates: [] as RuntimeUpdate[],
   javaUpdatesDismissed: false,
   stats: {} as Record<string, number[]>,
@@ -63,13 +62,10 @@ export const app = $state({
   featured: [] as ProjectHit[],
   sessions: [] as Session[],
   installedVersions: [] as string[],
-  installingId: null as string | null,
-  cancellable: false,
   packUpdates: {} as Record<string, PackUpdate>,
   gpu: null as { name: string } | null,
   sponsored: null as SponsoredServer[] | null,
   startup: {} as Record<string, StartupReport>,
-  cancelling: false,
   detail: null as { hit: ProjectHit; type: ProjectType } | null,
   picker: null as { hit: ProjectHit; type: ProjectType; version?: PackVersion } | null,
   contentRev: 0,
@@ -193,7 +189,10 @@ async function listenToBackend() {
       samples.push(e.payload.rssMb)
       if (samples.length > MAX_STAT_SAMPLES) samples.shift()
     }),
-    listen<InstallProgress>('install-progress', (e) => (app.install = e.payload)),
+    listen<InstallProgress>('install-progress', (e) => {
+      const job = app.jobs[e.payload.job]
+      if (job) job.progress = e.payload
+    }),
     listen<CrashReport>('game-crash', (e) => (app.crash = e.payload)),
     listen('cli-request', () => handleCli()),
   ])
@@ -271,31 +270,81 @@ function reportFailure(e: unknown) {
   notify(wasCancelled(e) ? t('Cancelled') : e)
 }
 
-function beginInstall(id: string) {
-  app.installingId = id
-  app.install = null
-  app.cancellable = true
-  app.cancelling = false
+export interface Job {
+  id: string
+  label: string
+  progress: InstallProgress | null
+  cancellable: boolean
+  cancelling: boolean
+  hidden: boolean
+  instances: string[]
+  started: number
 }
 
-function endInstall() {
-  app.installingId = null
-  app.install = null
-  app.cancellable = false
-  app.cancelling = false
+let jobSeq = 0
+export const newJobId = (kind: string) => `${kind}:${Date.now().toString(36)}${jobSeq++}`
+
+export function startJob(id: string, label: string, opts: { cancellable?: boolean; hidden?: boolean; instances?: string[] } = {}): boolean {
+  if (app.jobs[id]) return false
+  app.jobs[id] = {
+    id,
+    label,
+    progress: null,
+    cancellable: opts.cancellable ?? true,
+    cancelling: false,
+    hidden: opts.hidden ?? false,
+    instances: opts.instances ?? [],
+    started: Date.now(),
+  }
+  return true
 }
 
-export async function cancelInstall() {
-  if (!app.cancellable || app.cancelling) return
-  app.cancelling = true
-  if (!(await modrinth.cancelInstall().catch(() => false))) app.cancelling = false
+export function endJob(id: string) {
+  delete app.jobs[id]
 }
 
-export async function importPack(run: () => Promise<Imported>): Promise<boolean> {
-  if (app.installingId) return false
-  beginInstall('import')
+export async function cancelJob(id: string) {
+  const job = app.jobs[id]
+  if (!job || !job.cancellable || job.cancelling) return
+  job.cancelling = true
+  if (!(await modrinth.cancelInstall(id).catch(() => false)) && app.jobs[id]) app.jobs[id].cancelling = false
+}
+
+export const visibleJobs = () => Object.values(app.jobs).filter((j) => !j.hidden).sort((a, b) => a.started - b.started)
+export const jobPercent = (job: Job | null | undefined) => {
+  const p = job?.progress
+  return p && p.total > 0 ? Math.round((p.done / p.total) * 100) : null
+}
+export const jobStatus = (job: Job | null | undefined, fallback = t('Installing…')) => {
+  if (!job?.progress) return fallback
+  const percent = jobPercent(job)
+  return `${stageText(job.progress.stage)}${percent !== null ? ` · ${percent}%` : ''}`
+}
+export const instanceJob = (instanceId: string | null | undefined) =>
+  instanceId ? Object.values(app.jobs).find((j) => j.id === `instance:${instanceId}` || j.instances.includes(instanceId)) : undefined
+export const javaJob = (runtimeId: string) => app.jobs[`java:${runtimeId}`]
+export const projectJob = (projectId: string) => app.jobs[`pack:${projectId}`] ?? app.jobs[`content:${projectId}`]
+export const packInstance = (projectId: string) => app.instances.find((i) => i.pack?.projectId === projectId)
+export const packHasUpdate = (projectId: string) => {
+  const inst = packInstance(projectId)
+  return !!inst && !!app.packUpdates[inst.id]
+}
+export const packBusy = (projectId: string) => !!projectJob(projectId) || !!instanceJob(packInstance(projectId)?.id)
+
+export function installOrOpenPack(projectId: string, versionId?: string, mcVersion?: string | null, name?: string): Promise<boolean> {
+  const inst = packInstance(projectId)
+  if (!inst) return installModpack(projectId, versionId, mcVersion, name)
+  if (app.packUpdates[inst.id]) return updateModpack(inst.id)
+  openInstance(inst.id)
+  return Promise.resolve(false)
+}
+
+export const javaBusy = () => Object.keys(app.jobs).some((id) => id.startsWith('java:'))
+
+export async function importPack(run: (job: string) => Promise<Imported>, job = newJobId('import')): Promise<boolean> {
+  if (!startJob(job, t('Import a modpack'))) return false
   try {
-    const r = await run()
+    const r = await run(job)
     await reloadInstances()
     app.selectedId = r.instance.id
     notify(
@@ -309,7 +358,7 @@ export async function importPack(run: () => Promise<Imported>): Promise<boolean>
     reportFailure(e)
     return false
   } finally {
-    endInstall()
+    endJob(job)
   }
 }
 
@@ -331,7 +380,7 @@ export async function handleCli() {
   if (r.pack) {
     const path = r.pack
     app.page = 'library'
-    await importPack(() => api.importMrpackFile(path))
+    await importPack((job) => api.importMrpackFile(job, path))
     return
   }
   const quick: QuickPlay | undefined = r.server ? { kind: 'server', address: r.server } : r.world ? { kind: 'world', folder: r.world } : undefined
@@ -370,41 +419,43 @@ export const stop = (id: string) => api.stop(id).catch(notify)
 
 export const isBusy = (id: string | null) => {
   const state = id ? app.games[id]?.state : undefined
-  return state === 'preparing' || state === 'running' || (id !== null && app.installingId === id)
+  return state === 'preparing' || state === 'running' || !!instanceJob(id)
 }
 
 export function installProject(hit: ProjectHit, type: ProjectType, version?: PackVersion): Promise<boolean> {
-  if (type === 'modpack') return installModpack(hit.projectId, version?.id, hit.latestMc)
+  if (type === 'modpack') return version ? installModpack(hit.projectId, version.id, hit.latestMc, hit.title) : installOrOpenPack(hit.projectId, undefined, hit.latestMc, hit.title)
   app.picker = { hit, type, version }
   return Promise.resolve(false)
 }
 
 export async function installContentInto(instanceIds: string[], hit: ProjectHit, type: ProjectType, versionId?: string): Promise<boolean> {
-  if (app.installingId || !instanceIds.length) return false
-  beginInstall(hit.projectId)
+  const targets = instanceIds.filter((id) => !instanceJob(id))
+  if (!targets.length) return false
+  const job = `content:${hit.projectId}`
+  if (!startJob(job, hit.title, { instances: targets })) return false
   const added: string[] = []
   let failed: unknown = null
-  for (const id of instanceIds) {
-    if (app.cancelling) break
+  for (const id of targets) {
+    if (app.jobs[job]?.cancelling) break
     try {
-      added.push(...(await modrinth.installContent(id, hit.projectId, contentKindOf(type), versionId)))
+      added.push(...(await modrinth.installContent(job, id, hit.projectId, contentKindOf(type), versionId)))
     } catch (e) {
       failed ??= e
       if (wasCancelled(e)) break
     }
   }
   app.contentRev++
-  endInstall()
+  endJob(job)
   if (added.length) notify(t('Installed: {files}', { files: [...new Set(added)].join(', ') }))
   if (failed) reportFailure(failed)
   return !failed
 }
 
 export async function updateInstalled(instanceId: string, type: ProjectType, fileName: string, projectId: string): Promise<boolean> {
-  if (app.installingId) return false
-  beginInstall(projectId)
+  const job = `content:${projectId}`
+  if (instanceJob(instanceId) || !startJob(job, fileName, { instances: [instanceId] })) return false
   try {
-    const name = await modrinth.updateContent(instanceId, contentKindOf(type), fileName)
+    const name = await modrinth.updateContent(job, instanceId, contentKindOf(type), fileName)
     app.contentRev++
     notify(t('Installed: {files}', { files: name }))
     return true
@@ -412,15 +463,15 @@ export async function updateInstalled(instanceId: string, type: ProjectType, fil
     reportFailure(e)
     return false
   } finally {
-    endInstall()
+    endJob(job)
   }
 }
 
-export async function installModpack(projectId: string, versionId?: string, mcVersion?: string | null): Promise<boolean> {
-  if (app.installingId) return false
-  beginInstall(projectId)
+export async function installModpack(projectId: string, versionId?: string, mcVersion?: string | null, name?: string): Promise<boolean> {
+  const job = `pack:${projectId}`
+  if (!startJob(job, name ?? t('Modpack'))) return false
   try {
-    const inst = await modrinth.installModpack(projectId, versionId, mcVersion ?? undefined)
+    const inst = await modrinth.installModpack(job, projectId, versionId, mcVersion ?? undefined)
     await reloadInstances()
     app.selectedId = inst.id
     notify(t('"{name}" installed', { name: inst.name }))
@@ -429,7 +480,7 @@ export async function installModpack(projectId: string, versionId?: string, mcVe
     reportFailure(e)
     return false
   } finally {
-    endInstall()
+    endJob(job)
   }
 }
 
@@ -451,10 +502,10 @@ export async function refreshPackUpdate(id: string) {
 }
 
 export async function updateModpack(id: string, versionId?: string): Promise<boolean> {
-  if (app.installingId) return false
-  beginInstall(id)
+  const job = `instance:${id}`
+  if (instanceJob(id) || !startJob(job, app.instances.find((i) => i.id === id)?.name ?? t('Modpack'))) return false
   try {
-    const inst = await modrinth.updateModpack(id, versionId)
+    const inst = await modrinth.updateModpack(job, id, versionId)
     delete app.packUpdates[id]
     await reloadInstances()
     notify(t('"{name}" updated to {version}', { name: inst.name, version: inst.pack?.versionNumber ?? '' }))
@@ -463,7 +514,7 @@ export async function updateModpack(id: string, versionId?: string): Promise<boo
     reportFailure(e)
     return false
   } finally {
-    endInstall()
+    endJob(job)
   }
 }
 
@@ -533,19 +584,17 @@ export async function reloadRuntimes() {
 }
 
 export async function installRuntime(r: RuntimeEntry): Promise<boolean> {
-  if (app.javaBusy) return false
-  app.javaBusy = r.id
-  app.install = null
+  const job = `java:${r.id}`
+  if (!startJob(job, `${r.label} ${r.major}`)) return false
   try {
-    await api.installRuntime(r.flavor, r.major)
+    await api.installRuntime(job, r.flavor, r.major)
     await reloadRuntimes()
     return true
   } catch (e) {
-    notify(e)
+    reportFailure(e)
     return false
   } finally {
-    app.javaBusy = null
-    app.install = null
+    endJob(job)
   }
 }
 
@@ -557,20 +606,18 @@ export async function checkJavaUpdates() {
 }
 
 export async function updateRuntime(u: RuntimeUpdate): Promise<boolean> {
-  if (app.javaBusy) return false
-  app.javaBusy = u.id
-  app.install = null
+  const job = `java:${u.id}`
+  if (!startJob(job, `${u.label} ${u.major}`)) return false
   try {
-    await api.updateRuntime(u.flavor, u.major)
+    await api.updateRuntime(job, u.flavor, u.major)
     app.javaUpdates = app.javaUpdates.filter((x) => x.id !== u.id)
     await reloadRuntimes()
     return true
   } catch (e) {
-    notify(e)
+    reportFailure(e)
     return false
   } finally {
-    app.javaBusy = null
-    app.install = null
+    endJob(job)
   }
 }
 

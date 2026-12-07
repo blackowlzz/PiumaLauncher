@@ -2,7 +2,7 @@
   import { untrack } from 'svelte'
   import { fade, slide } from 'svelte/transition'
   import { api, type Exported, type ExportOptions, type Instance, type ShareCode } from './api'
-  import { app, notify } from './store.svelte'
+  import { app, endJob, notify, startJob } from './store.svelte'
   import { stageText, t } from './i18n.svelte'
   import Cover from './Cover.svelte'
   import Icon from './Icon.svelte'
@@ -18,7 +18,9 @@
   let copied = $state(false)
   let copyTimer: ReturnType<typeof setTimeout> | undefined
 
-  const stage = $derived(working && app.install ? stageText(app.install.stage) : '')
+  const jobId = $derived(`share:${inst.id}`)
+  const progress = $derived(app.jobs[jobId]?.progress)
+  const stage = $derived(working && progress ? stageText(progress.stage) : '')
   const fileName = $derived(exported ? exported.path.split(/[\\/]/).pop() : '')
   const toggles: { key: keyof ExportOptions; label: string; hint: string }[] = [
     { key: 'resourcepacks', label: 'Resource packs', hint: 'Textures and sounds' },
@@ -28,26 +30,27 @@
     { key: 'servers', label: 'Server list', hint: 'Shares the addresses you saved' },
   ]
 
-  async function run<T>(fn: () => Promise<T>): Promise<T | null> {
+  async function run<T>(fn: (job: string) => Promise<T>): Promise<T | null> {
+    const job = jobId
+    if (!startJob(job, inst.name, { cancellable: false, hidden: true })) return null
     working = true
-    app.install = null
     try {
-      return await fn()
+      return await fn(job)
     } catch (e) {
       notify(e)
       return null
     } finally {
       working = false
-      app.install = null
+      endJob(job)
     }
   }
 
   async function exportFile() {
-    exported = await run(() => api.exportMrpack(inst.id, $state.snapshot(opts)))
+    exported = await run((job) => api.exportMrpack(job, inst.id, $state.snapshot(opts)))
   }
 
   async function makeCode() {
-    shared = await run(() => api.shareCode(inst.id, server?.address))
+    shared = await run((job) => api.shareCode(job, inst.id, server?.address))
   }
 
   async function copy() {

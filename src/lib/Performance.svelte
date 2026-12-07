@@ -114,16 +114,16 @@
   const cards = $derived.by(() => {
     const extras = Number(!!app.gpu) + Number(!!power)
     const list: (SectionCard & { id: Section })[] = [
-      { id: 'optimizer', icon: 'cpu', title: t('Automatic optimizer'), sub: rec ? `${tierName} · ${gb(rec.memoryMaxMb)} · ${profileName(rec.flagProfile)}` : t('Picks memory and Java settings that fit your computer, so you do not have to.'), span: (3 - extras) as 1 | 2 | 3, field: level },
-      { id: 'java', icon: 'package', title: t('Java'), sub: forced ? t('Every instance is forced to use {name}.', { name: forced }) : t('GraalVM for modern versions'), tag: t('Recommended') },
+      { id: 'optimizer', icon: 'sparkle', title: t('Automatic optimizer'), sub: rec ? `${tierName} · ${gb(rec.memoryMaxMb)} · ${profileName(rec.flagProfile)}` : t('Picks memory and Java settings that fit your computer, so you do not have to.'), span: (3 - extras) as 1 | 2 | 3, field: level },
+      { id: 'java', icon: 'cup', title: t('Java'), sub: forced ? t('Every instance is forced to use {name}.', { name: forced }) : t('GraalVM for modern versions'), tag: t('Recommended') },
     ]
-    if (app.gpu) list.push({ id: 'gpu', icon: 'layout', title: t('Graphics card'), sub: app.gpu.name })
-    if (power) list.push({ id: 'power', icon: 'flame', title: t('Power profile'), sub: t('Performance mode while playing') })
+    if (app.gpu) list.push({ id: 'gpu', icon: 'gpu', title: t('Graphics card'), sub: app.gpu.name })
+    if (power) list.push({ id: 'power', icon: 'bolt', title: t('Power profile'), sub: t('Performance mode while playing') })
     list.push(
-      { id: 'aot', icon: 'clock', title: t('Faster launches'), sub: s.aotCache ? t('Launch cache') : `${t('Launch cache')} · ${t('Off')}` },
-      { id: 'memory', icon: 'box', title: t('Default memory and profile'), sub: `${gb(s.defaultMemoryMaxMb)} · ${profileName(s.defaultFlagProfile)}` },
+      { id: 'aot', icon: 'rocket', title: t('Faster launches'), sub: s.aotCache ? t('Launch cache') : `${t('Launch cache')} · ${t('Off')}` },
+      { id: 'memory', icon: 'memory', title: t('Default memory and profile'), sub: `${gb(s.defaultMemoryMaxMb)} · ${profileName(s.defaultFlagProfile)}` },
       { id: 'jvm', icon: 'wrench', title: t('JVM'), sub: [t('Garbage collector'), t('Collector threads'), t('Extra JVM arguments')].join(' · ') },
-      { id: 'launch', icon: 'maximize', title: t('Default launch options'), sub: [t('Start in fullscreen'), t('Window size'), t('Launch wrapper')].join(' · ') },
+      { id: 'launch', icon: 'window', title: t('Default launch options'), sub: [t('Start in fullscreen'), t('Window size'), t('Launch wrapper')].join(' · ') },
       { id: 'launcher', icon: 'feather', title: t('Launcher'), sub: [t('Smooth scrolling'), t('Reduce visual effects')].join(' · ') },
     )
     return list

@@ -868,4 +868,6 @@ export const el: Record<string, string> = {
   "{n} Java versions can be updated, with better performance and security fixes.": "Εκδόσεις Java προς ενημέρωση: {n}. Φέρνουν καλύτερες επιδόσεις και διορθώσεις ασφαλείας.",
   "Close the game before updating Java": "Κλείσε το παιχνίδι πριν ενημερώσεις τη Java",
   "Learn more": "Μάθε περισσότερα",
+  "{n} in progress": "{n} σε εξέλιξη",
+  "Modpack": "Modpack",
 }

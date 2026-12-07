@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api, modrinth, type Backup, type Instance, type JavaInstall, type PackDiff, type World } from './api'
-  import { locale, stageText, t } from './i18n.svelte'
-  import { app, askConfirm, cancelInstall, createShortcut, installedJavas, isBusy, notify, play, playInfo, refreshEffective, refreshPackUpdate, refreshStartup, reloadInstances, seconds, stop, updateModpack } from './store.svelte'
+  import { locale, t } from './i18n.svelte'
+  import { app, askConfirm, cancelJob, createShortcut, installedJavas, instanceJob, isBusy, jobStatus, notify, play, playInfo, refreshEffective, refreshPackUpdate, refreshStartup, reloadInstances, seconds, stop, updateModpack } from './store.svelte'
   import { formatBytes, formatDuration, loaderNames, profileName, profiles, relativeTime } from './meta'
   import Cover from './Cover.svelte'
   import ContentTable from './ContentTable.svelte'
@@ -81,12 +81,9 @@
     return hasDefaults && d && !d.launch.skipDefaults ? defaults : null
   })
   const packUpdate = $derived(inst ? (app.packUpdates[inst.id] ?? null) : null)
-  const updating = $derived(!!inst && app.installingId === inst.id)
-  const updateStatus = $derived.by(() => {
-    const p = app.install
-    if (!p) return t('Updating…')
-    return p.total > 0 ? `${stageText(p.stage)} · ${Math.round((p.done / p.total) * 100)}%` : stageText(p.stage)
-  })
+  const updateJob = $derived(inst ? app.jobs[`instance:${inst.id}`] : undefined)
+  const updating = $derived(!!updateJob)
+  const updateStatus = $derived(updateJob?.cancelling ? t('Cancelling…') : jobStatus(updateJob, t('Updating…')))
   const packKey = $derived(inst?.pack ? `${inst.id}\n${inst.pack.versionId}` : null)
   $effect(() => {
     if (packKey) refreshPackUpdate(packKey.split('\n')[0])
@@ -296,9 +293,9 @@
         <button class="ghost difft" onclick={() => (showDiff = !showDiff)} aria-expanded={showDiff}>{diffSummary} · {showDiff ? t('Hide changes') : t('Show changes')}</button>
       {/if}
       {#if updating}
-        <button onclick={cancelInstall} disabled={app.cancelling}>{app.cancelling ? t('Cancelling…') : t('Cancel')}</button>
+        <button onclick={() => updateJob && cancelJob(updateJob.id)} disabled={updateJob?.cancelling}>{updateJob?.cancelling ? t('Cancelling…') : t('Cancel')}</button>
       {:else}
-        <button class="primary" onclick={runUpdate} disabled={running || app.installingId !== null}>{t('Update')}</button>
+        <button class="primary" onclick={runUpdate} disabled={running || !!instanceJob(inst.id)}>{t('Update')}</button>
       {/if}
     </section>
     {#if showDiff && diff && !updating}

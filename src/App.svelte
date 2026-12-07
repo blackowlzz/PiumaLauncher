@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import { fly } from 'svelte/transition'
-  import { app, handleCli, init, installContentInto, installProject, notify, saveSettings, type Page } from './lib/store.svelte'
+  import { app, handleCli, init, installContentInto, installProject, notify, projectJob, saveSettings, type Page } from './lib/store.svelte'
   import { api, inTauri, uiScales, type PackVersion } from './lib/api'
   import { t } from './lib/i18n.svelte'
   import LanguageMenu from './lib/LanguageMenu.svelte'
@@ -9,6 +9,7 @@
   import ProjectDetail from './lib/ProjectDetail.svelte'
   import InstallTargetDialog from './lib/InstallTargetDialog.svelte'
   import Icon from './lib/Icon.svelte'
+  import NavIcon from './lib/NavIcon.svelte'
   import Home from './lib/Home.svelte'
   import Library from './lib/Library.svelte'
   import InstanceDetail from './lib/InstanceDetail.svelte'
@@ -35,7 +36,7 @@
   import { watchFades } from './lib/fades'
   import { smoothScroll } from './lib/smoothscroll'
 
-  type Tab = { id: Page; label: string; icon: 'home' | 'grid' | 'feather' | 'play' | 'compass' | 'user' | 'settings' | 'cpu' | 'chart' }
+  type Tab = { id: Page; label: string; icon: 'home' | 'grid' | 'shirt' | 'play' | 'compass' | 'user' | 'settings' | 'bolt' | 'chart' }
   const groups: Tab[][] = [
     [
       { id: 'home', label: 'Home', icon: 'home' },
@@ -45,14 +46,16 @@
     ],
     [
       { id: 'accounts', label: 'Account', icon: 'user' },
-      { id: 'wardrobe', label: 'Wardrobe', icon: 'feather' },
+      { id: 'wardrobe', label: 'Wardrobe', icon: 'shirt' },
       { id: 'stats', label: 'Statistics', icon: 'chart' },
     ],
     [
-      { id: 'performance', label: 'Performance', icon: 'cpu' },
+      { id: 'performance', label: 'Performance', icon: 'bolt' },
       { id: 'settings', label: 'Settings', icon: 'settings' },
     ],
   ]
+  const tabDot = (id: Page) =>
+    id === 'library' ? Object.keys(app.packUpdates).length > 0 : id === 'settings' ? app.javaUpdates.length > 0 || !!app.update : false
   const order: Page[] = groups.flatMap((g) => g.map((x) => x.id)).slice(0, 9)
   const section = $derived(app.page === 'instance' ? 'library' : app.page)
 
@@ -281,7 +284,7 @@
         <div class="group">
           {#each g as tb}
             <button class="tab" class:active={section === tb.id} aria-current={section === tb.id ? 'page' : undefined} onclick={() => (app.page = tb.id)}>
-              <Icon name={tb.icon} />{t(tb.label)}
+              <NavIcon name={tb.icon} active={section === tb.id} dot={tabDot(tb.id)} />{t(tb.label)}
             </button>
           {/each}
         </div>
@@ -352,7 +355,7 @@
 
 {#if app.detail}
   {#key app.detail.hit.projectId}
-    <ProjectDetail hit={app.detail.hit} type={app.detail.type} busy={app.installingId === app.detail.hit.projectId} disabled={app.installingId !== null} onInstall={installFromDetail} onClose={() => (app.detail = null)} />
+    <ProjectDetail hit={app.detail.hit} type={app.detail.type} busy={!!projectJob(app.detail.hit.projectId)} disabled={!!projectJob(app.detail.hit.projectId)} onInstall={installFromDetail} onClose={() => (app.detail = null)} />
   {/key}
 {/if}
 
@@ -380,12 +383,10 @@
   nav { display: flex; flex-direction: column; gap: 4px; padding: 16px 12px 14px; min-height: 0; overflow-y: auto; scrollbar-width: none; }
   .tabs { position: relative; display: flex; flex-direction: column; gap: 10px; flex: 1; }
   .group { display: flex; flex-direction: column; gap: 2px; }
-  .ind { position: absolute; left: 0; top: 0; height: 40px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
+  .ind { position: absolute; left: 0; top: 0; height: 40px; border-radius: 14px; background: radial-gradient(130% 160% at 50% 50%, var(--surface) 50%, var(--surface-2) 100%); border: 1px solid var(--line-strong); box-shadow: inset 0 0 12px rgba(var(--glow), 0.06), inset 0 1px 0 rgba(var(--glow), 0.14); }
   .ind.glide { transition: transform 420ms cubic-bezier(0.3, 0.8, 0.2, 1), width 420ms cubic-bezier(0.3, 0.8, 0.2, 1); }
-  .tab { position: relative; display: flex; gap: 12px; align-items: center; text-align: left; border-color: transparent; color: var(--muted); padding: 0 16px; height: 40px; width: 100%; }
-  .tab :global(svg) { transition: transform 360ms var(--spring); }
-  .tab:hover :global(svg) { transform: translateX(3px) scale(1.08); }
-  .tab.active :global(svg) { transform: scale(1.1); }
+  .tab { position: relative; display: flex; gap: 12px; align-items: center; text-align: left; border-color: transparent; color: var(--muted); padding: 0 12px 0 6px; height: 40px; width: 100%; }
+  .tab:hover:not(.active) :global(.ni) { transform: translateX(2px) scale(1.06); }
   .tab:hover:not(:disabled) { color: var(--text); background: transparent; border-color: transparent; }
   .tab.active { color: var(--text); background: transparent; }
   .content { display: flex; flex-direction: column; min-width: 0; min-height: 0; }

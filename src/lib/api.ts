@@ -278,8 +278,8 @@ export interface RecentWorld {
 export const api = {
   listVersions: () => call<VersionEntry[]>('list_mc_versions'),
   listInstances: () => call<Instance[]>('list_instances'),
-  createInstance: (name: string, mcVersion: string, loader: Loader) =>
-    call<Instance>('create_instance', { name, mcVersion, loader }),
+  createInstance: (job: string, name: string, mcVersion: string, loader: Loader) =>
+    call<Instance>('create_instance', { job, name, mcVersion, loader }),
   updateInstance: (instance: Instance) => call<void>('update_instance', { instance }),
   deleteInstance: (id: string) => call<void>('delete_instance', { id }),
   listAccounts: () => call<AccountStore>('list_accounts'),
@@ -294,16 +294,16 @@ export const api = {
   recommendPerformance: () => call<Recommendation>('recommend_performance'),
   detectJava: () => call<JavaInstall[]>('detect_java'),
   listRuntimes: () => call<RuntimeEntry[]>('list_runtimes'),
-  installRuntime: (flavor: string, major: number) => call<JavaInstall>('install_runtime', { flavor, major }),
+  installRuntime: (job: string, flavor: string, major: number) => call<JavaInstall>('install_runtime', { job, flavor, major }),
   runtimeUpdates: () => call<RuntimeUpdate[]>('runtime_updates'),
-  updateRuntime: (flavor: string, major: number) => call<JavaInstall>('update_runtime', { flavor, major }),
+  updateRuntime: (job: string, flavor: string, major: number) => call<JavaInstall>('update_runtime', { job, flavor, major }),
   notice: (lang: string) => call<Notice | null>('notice', { lang }),
   launch: (id: string, quickPlay?: QuickPlay, closeLeftovers = false) => call<void>('launch_instance', { id, quickPlay: quickPlay ?? null, closeLeftovers }),
   leftoverProcesses: (instanceId: string) => call<number>('leftover_processes', { instanceId }),
   diagnostics: () => call<string>('diagnostics'),
   openLogs: () => call<void>('open_logs'),
   scanLaunchers: (folder?: string) => call<FoundInstance[]>('scan_launchers', { folder: folder ?? null }),
-  importFromLauncher: (choice: LauncherChoice, folder?: string) => call<Instance>('import_from_launcher', { choice, folder: folder ?? null }),
+  importFromLauncher: (job: string, choice: LauncherChoice, folder?: string) => call<Instance>('import_from_launcher', { job, choice, folder: folder ?? null }),
   listServers: (instanceId?: string) => call<SavedServer[]>('list_servers', { instanceId: instanceId ?? null }),
   addServer: (instanceIds: string[], name: string, address: string) => call<void>('add_server', { instanceIds, name, address }),
   removeServer: (instanceIds: string[], address: string) => call<void>('remove_server', { instanceIds, address }),
@@ -311,18 +311,19 @@ export const api = {
   recentWorlds: (limit: number) => call<RecentWorld[]>('recent_worlds', { limit }),
   takeCliRequest: () => call<CliRequest | null>('take_cli_request'),
   createShortcut: (instanceId: string) => call<void>('create_shortcut', { instanceId }),
-  exportMrpack: (instanceId: string, options: ExportOptions) => call<Exported>('export_mrpack', { instanceId, options }),
-  shareCode: (instanceId: string, server?: string) => call<ShareCode>('share_code', { instanceId, server }),
-  importShareCode: (code: string) => call<Imported>('import_share_code', { code }),
-  importModrinthLink: (link: string) => call<Imported>('import_modrinth_link', { link }),
-  importMrpackFile: (path: string) => call<Imported>('import_mrpack_file', { path }),
-  importMrpackBytes: (bytes: Uint8Array) => (inTauri ? invoke<Imported>('import_mrpack_bytes', bytes) : call<Imported>('import_mrpack_bytes')),
+  exportMrpack: (job: string, instanceId: string, options: ExportOptions) => call<Exported>('export_mrpack', { job, instanceId, options }),
+  shareCode: (job: string, instanceId: string, server?: string) => call<ShareCode>('share_code', { job, instanceId, server }),
+  importShareCode: (job: string, code: string) => call<Imported>('import_share_code', { job, code }),
+  importModrinthLink: (job: string, link: string) => call<Imported>('import_modrinth_link', { job, link }),
+  importMrpackFile: (job: string, path: string) => call<Imported>('import_mrpack_file', { job, path }),
+  importMrpackBytes: (job: string, bytes: Uint8Array) =>
+    inTauri ? invoke<Imported>('import_mrpack_bytes', bytes, { headers: { job } }) : call<Imported>('import_mrpack_bytes', { job }),
   revealFile: (path: string) => call<void>('reveal_file', { path }),
   stop: (id: string) => call<void>('stop_instance', { id }),
   running: () => call<string[]>('running_instances'),
   consoleHistory: (instanceId: string) => call<{ seq: number; text: string }[]>('console_history', { instanceId }),
   openConsole: (instanceId: string) => call<void>('open_console', { instanceId }),
-  applyCrashFix: (instanceId: string) => call<void>('apply_crash_fix', { instanceId }),
+  applyCrashFix: (job: string, instanceId: string) => call<void>('apply_crash_fix', { job, instanceId }),
   openCrashReport: (instanceId: string) => call<void>('open_crash_report', { instanceId }),
   checkUpdate: () => call<UpdateInfo | null>('check_update'),
   installUpdate: () => call<void>('install_update'),
@@ -467,6 +468,7 @@ export interface World {
 }
 
 export interface InstallProgress {
+  job: string
   stage: string
   done: number
   total: number
@@ -505,15 +507,15 @@ export const modrinth = {
   tags: (projectType: ProjectType) => call<Tags>('modrinth_categories', { projectType }),
   modpackDetails: (projectId: string, versionId?: string) => call<PackDetails>('modpack_details', { projectId, versionId }),
   projectPage: (projectId: string) => call<ProjectPage>('project_page', { projectId }),
-  installModpack: (projectId: string, versionId?: string, mcVersion?: string) =>
-    call<Instance>('install_modpack', { projectId, versionId, mcVersion }),
+  installModpack: (job: string, projectId: string, versionId?: string, mcVersion?: string) =>
+    call<Instance>('install_modpack', { job, projectId, versionId, mcVersion }),
   modpackUpdate: (instanceId: string) => call<PackUpdate | null>('modpack_update', { instanceId }),
   modpackUpdates: () => call<Record<string, PackUpdate>>('modpack_updates'),
   modpackDiff: (instanceId: string, versionId: string) => call<PackDiff>('modpack_diff', { instanceId, versionId }),
-  updateModpack: (instanceId: string, versionId?: string) => call<Instance>('update_modpack', { instanceId, versionId }),
-  cancelInstall: () => call<boolean>('cancel_install'),
-  installContent: (instanceId: string, projectId: string, kind: ContentKind, versionId?: string) =>
-    call<string[]>('install_content', { instanceId, projectId, kind, versionId }),
+  updateModpack: (job: string, instanceId: string, versionId?: string) => call<Instance>('update_modpack', { job, instanceId, versionId }),
+  cancelInstall: (job: string) => call<boolean>('cancel_install', { job }),
+  installContent: (job: string, instanceId: string, projectId: string, kind: ContentKind, versionId?: string) =>
+    call<string[]>('install_content', { job, instanceId, projectId, kind, versionId }),
   listContent: (instanceId: string, kind: ContentKind) =>
     call<ModFile[]>('list_content', { instanceId, kind }),
   removeContent: (instanceId: string, kind: ContentKind, fileName: string) =>
@@ -522,8 +524,8 @@ export const modrinth = {
     call<ContentEntry[]>('content_details', { instanceId, kind }),
   installedProjects: (instanceId: string, kind: ContentKind, updates = false) =>
     call<InstalledProject[]>('installed_projects', { instanceId, kind, updates }),
-  updateContent: (instanceId: string, kind: ContentKind, fileName: string) =>
-    call<string>('update_content', { instanceId, kind, fileName }),
+  updateContent: (job: string, instanceId: string, kind: ContentKind, fileName: string) =>
+    call<string>('update_content', { job, instanceId, kind, fileName }),
   transferContent: (fromId: string, toId: string, kind: ContentKind, files: string[], removeSource: boolean) =>
     call<{ done: number; skipped: number }>('transfer_content', { fromId, toId, kind, files, removeSource }),
   importContent: (instanceId: string, kind: ContentKind, files: string[]) =>

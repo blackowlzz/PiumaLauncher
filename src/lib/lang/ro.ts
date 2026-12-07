@@ -868,4 +868,6 @@ export const ro: Record<string, string> = {
   "{n} Java versions can be updated, with better performance and security fixes.": "Versiuni Java care pot fi actualizate: {n}. Aduc performanță mai bună și remedieri de securitate.",
   "Close the game before updating Java": "Închide jocul înainte de a actualiza Java",
   "Learn more": "Află mai multe",
+  "{n} in progress": "{n} în curs",
+  "Modpack": "Modpack",
 }

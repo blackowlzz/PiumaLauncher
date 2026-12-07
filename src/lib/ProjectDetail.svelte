@@ -9,7 +9,7 @@
   import { renderMarkdown } from './markdown'
   import { formatBytes, relativeTime } from './meta'
   import { portal } from './actions'
-  import { app, notify, photoFor } from './store.svelte'
+  import { app, notify, photoFor, projectJob } from './store.svelte'
 
   let { hit, type, busy = false, disabled = false, onInstall, onClose }: {
     hit: ProjectHit
@@ -130,7 +130,7 @@
       (f) => f.kind === kind && (!q || `${title(f)} ${f.fileName} ${f.project?.description ?? ''}`.toLowerCase().includes(q)),
     )
   })
-  const progress = $derived(busy ? app.install : null)
+  const progress = $derived(busy ? (projectJob(hit.projectId)?.progress ?? null) : null)
   const percent = $derived(progress && progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : null)
   const loaderName = (l: string) => l[0].toUpperCase() + l.slice(1)
 

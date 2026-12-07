@@ -868,4 +868,6 @@ export const uk: Record<string, string> = {
   "{n} Java versions can be updated, with better performance and security fixes.": "Можна оновити версії Java ({n}): вища продуктивність і виправлення безпеки.",
   "Close the game before updating Java": "Закрийте гру перед оновленням Java",
   "Learn more": "Докладніше",
+  "{n} in progress": "Виконується: {n}",
+  "Modpack": "Збірка",
 }

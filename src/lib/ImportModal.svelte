@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { fade } from 'svelte/transition'
-  import { api } from './api'
-  import { app, importPack } from './store.svelte'
-  import { stageText, t } from './i18n.svelte'
+  import { api, type Imported } from './api'
+  import { app, cancelJob, importPack, jobPercent, jobStatus, newJobId } from './store.svelte'
+  import { t } from './i18n.svelte'
   import Icon from './Icon.svelte'
 
   let { onClose, onMigrate }: { onClose: () => void; onMigrate: () => void } = $props()
@@ -12,30 +12,39 @@
   let link = $state('')
   let picker: HTMLInputElement | undefined = $state()
   let area: HTMLTextAreaElement | undefined = $state()
-  const busy = $derived(app.installingId === 'import')
+  let jobId = $state(newJobId('import'))
+  const job = $derived(app.jobs[jobId])
+  const busy = $derived(!!job)
   const looksValid = $derived(/PIUMA1-[A-Za-z0-9_-]{8,}/.test(code.replace(/\s+/g, '')))
   const linkValid = $derived(/modrinth\.com\/(modpack|project)\/[A-Za-z0-9_-]+/i.test(link))
-  const stage = $derived(busy && app.install ? stageText(app.install.stage) : '')
-  const percent = $derived(busy && app.install && app.install.total > 0 ? Math.round((app.install.done / app.install.total) * 100) : null)
+  const stage = $derived(job?.cancelling ? t('Cancelling…') : job?.progress ? jobStatus(job) : '')
+  const percent = $derived(jobPercent(job))
+
+  async function start(run: (job: string) => Promise<Imported>) {
+    const id = jobId
+    const ok = await importPack(run, id)
+    jobId = newJobId('import')
+    if (ok) onClose()
+  }
 
   async function fromCode() {
     if (!looksValid || busy) return
-    if (await importPack(() => api.importShareCode(code))) onClose()
+    await start((job) => api.importShareCode(job, code))
   }
 
   async function fromLink() {
     if (!linkValid || busy) return
-    if (await importPack(() => api.importModrinthLink(link))) onClose()
+    await start((job) => api.importModrinthLink(job, link))
   }
 
   async function fromFile(e: Event) {
     const file = (e.currentTarget as HTMLInputElement).files?.[0]
     if (!file || busy) return
     const bytes = new Uint8Array(await file.arrayBuffer())
-    if (await importPack(() => api.importMrpackBytes(bytes))) onClose()
+    await start((job) => api.importMrpackBytes(job, bytes))
   }
 
-  const close = () => !busy && onClose()
+  const close = () => onClose()
   onMount(() => area?.focus())
 </script>
 
@@ -85,7 +94,12 @@
     <Icon name="chevron" size={16} />
   </button>
 
-  {#if stage}<p class="muted small st" aria-live="polite">{stage}{percent !== null ? ` · ${percent}%` : ''}</p>{/if}
+  {#if busy}
+    <div class="row st" aria-live="polite">
+      <span class="muted small grow">{stage || t('Installing…')}</span>
+      <button class="ghost" onclick={() => job && cancelJob(job.id)} disabled={job?.cancelling}>{t('Cancel')}</button>
+    </div>
+  {/if}
 </div>
 
 <style>

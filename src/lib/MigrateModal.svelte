@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { fade } from 'svelte/transition'
   import { api, type FoundInstance, type LauncherSource, type Loader } from './api'
-  import { app, notify, reloadInstances } from './store.svelte'
+  import { app, endJob, jobPercent, notify, reloadInstances, startJob } from './store.svelte'
   import { stageText, t } from './i18n.svelte'
   import Icon from './Icon.svelte'
   import Select from './Select.svelte'
@@ -42,8 +42,9 @@
   })
   const picked = $derived(rows.filter((r) => r.picked && !r.done))
   const ready = $derived(picked.length > 0 && picked.every((r) => r.version) && !running)
-  const stage = $derived(running && app.install ? stageText(app.install.stage) : '')
-  const percent = $derived(running && app.install && app.install.total > 0 ? Math.round((app.install.done / app.install.total) * 100) : null)
+  const job = $derived(app.jobs['migrate'])
+  const stage = $derived(running && job?.progress ? stageText(job.progress.stage) : '')
+  const percent = $derived(running ? jobPercent(job) : null)
 
   const versionOptions = $derived([
     { value: '', label: t('Choose…') },
@@ -69,16 +70,17 @@
 
   async function run() {
     if (!ready) return
+    if (!startJob('migrate', t('Import from another launcher'), { cancellable: false })) return
     running = true
-    app.installingId = 'import'
     let last: string | null = null
     let imported = 0
     const failed: string[] = []
     for (const r of picked) {
       current = r.key
-      app.install = null
+      if (app.jobs['migrate']) app.jobs['migrate'].progress = null
       try {
         const inst = await api.importFromLauncher(
+          'migrate',
           { key: r.key, mcVersion: r.version, loader: r.kind, loaderVersion: r.kind === r.loader ? r.loaderVersion : null },
           searched,
         )
@@ -91,8 +93,7 @@
     }
     current = null
     running = false
-    app.installingId = null
-    app.install = null
+    endJob('migrate')
     await reloadInstances().catch(() => {})
     if (last) app.selectedId = last
     if (failed.length) {

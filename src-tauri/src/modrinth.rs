@@ -1698,10 +1698,10 @@ mod tests {
         let before: HashSet<String> = instance::list().into_iter().map(|i| i.id).collect();
         let progress = |stage: &str, done: u32, _total: u32| {
             if stage == "Downloading mods" && done >= 5 {
-                net::cancel();
+                net::cancel("test");
             }
         };
-        let result = net::cancellable(install_modpack(&client, "1KVo5zza", None, None, &progress)).await;
+        let result = net::cancellable("test", install_modpack(&client, "1KVo5zza", None, None, &progress)).await;
         assert_eq!(result.unwrap_err().to_string(), net::CANCELLED);
         let after: HashSet<String> = instance::list().into_iter().map(|i| i.id).collect();
         assert_eq!(before, after);

@@ -2,7 +2,8 @@
   import Cover from './Cover.svelte'
   import AccountMenu from './AccountMenu.svelte'
   import InstancePicker from './InstancePicker.svelte'
-  import { activeAccount, app, cancelInstall, isBusy, openInstance, play, selectedInstance, stop } from './store.svelte'
+  import Jobs from './Jobs.svelte'
+  import { activeAccount, app, cancelJob, isBusy, jobPercent, jobStatus, openInstance, play, selectedInstance, stop, visibleJobs } from './store.svelte'
   import { stageText, t } from './i18n.svelte'
   import { loaderNames } from './meta'
 
@@ -10,15 +11,18 @@
   const account = $derived(activeAccount())
   const game = $derived(inst ? app.games[inst.id] : undefined)
   const busy = $derived(isBusy(inst?.id ?? null))
-  const installing = $derived(app.installingId !== null)
+  const jobs = $derived(visibleJobs())
+  const job = $derived(jobs.find((j) => inst && (j.id === `instance:${inst.id}` || j.instances.includes(inst.id))) ?? jobs.at(-1) ?? null)
+  const installing = $derived(job !== null)
 
   const percent = $derived.by(() => {
-    const p = installing ? app.install : game?.state === 'preparing' ? game : null
+    if (job) return jobPercent(job)
+    const p = game?.state === 'preparing' ? game : null
     return p && p.total > 0 ? Math.round((p.done / p.total) * 100) : null
   })
   const status = $derived(
-    installing
-      ? `${app.install ? stageText(app.install.stage) : t('Installing…')}${percent !== null ? ` · ${percent}%` : ''}`
+    job
+      ? `${job.label} · ${jobStatus(job)}`
       : game?.state === 'preparing'
         ? `${game.stage ? stageText(game.stage) : t('Preparing…')}${percent !== null ? ` · ${percent}%` : ''}`
         : game?.state === 'running'
@@ -49,8 +53,10 @@
     {:else}
       <span class="muted">{status || t('No instance')}</span>
     {/if}
-    {#if installing && app.cancellable}
-      <button class="ghost cancel" onclick={cancelInstall} disabled={app.cancelling}>{app.cancelling ? t('Cancelling…') : t('Cancel')}</button>
+    {#if jobs.length > 1}
+      <Jobs />
+    {:else if job?.cancellable}
+      <button class="ghost cancel" onclick={() => cancelJob(job.id)} disabled={job.cancelling}>{job.cancelling ? t('Cancelling…') : t('Cancel')}</button>
     {/if}
   </div>
 

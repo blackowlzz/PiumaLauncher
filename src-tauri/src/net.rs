@@ -1,8 +1,8 @@
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use futures_util::stream::{self, StreamExt};
@@ -25,21 +25,22 @@ tokio::task_local! {
     static CANCEL: Arc<AtomicBool>;
 }
 
-static CURRENT: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
+static JOBS: LazyLock<Mutex<HashMap<String, Arc<AtomicBool>>>> = LazyLock::new(Default::default);
+static PARTS: AtomicU64 = AtomicU64::new(0);
 
-pub async fn cancellable<F: std::future::Future>(fut: F) -> F::Output {
+pub async fn cancellable<F: std::future::Future>(job: &str, fut: F) -> F::Output {
     let flag = Arc::new(AtomicBool::new(false));
-    *CURRENT.lock().unwrap() = Some(flag.clone());
+    JOBS.lock().unwrap().insert(job.to_string(), flag.clone());
     let out = CANCEL.scope(flag.clone(), fut).await;
-    let mut current = CURRENT.lock().unwrap();
-    if current.as_ref().is_some_and(|c| Arc::ptr_eq(c, &flag)) {
-        *current = None;
+    let mut jobs = JOBS.lock().unwrap();
+    if jobs.get(job).is_some_and(|c| Arc::ptr_eq(c, &flag)) {
+        jobs.remove(job);
     }
     out
 }
 
-pub fn cancel() -> bool {
-    match CURRENT.lock().unwrap().as_ref() {
+pub fn cancel(job: &str) -> bool {
+    match JOBS.lock().unwrap().get(job) {
         Some(flag) => {
             flag.store(true, Ordering::Relaxed);
             true
@@ -142,7 +143,7 @@ async fn download_once(client: &reqwest::Client, job: &Job, progress: Option<Byt
         tokio::fs::create_dir_all(parent).await.map_err(Error::at(parent))?;
     }
     let mut tmp_name = job.path.file_name().unwrap_or_default().to_os_string();
-    tmp_name.push(".part");
+    tmp_name.push(format!(".{}-{}.part", std::process::id(), PARTS.fetch_add(1, Ordering::Relaxed)));
     let tmp = job.path.with_file_name(tmp_name);
 
     let mut resp = client.get(&job.url).send().await?.error_for_status()?;
@@ -240,15 +241,33 @@ mod tests {
     #[tokio::test]
     async fn cancelling_stops_only_the_running_job() {
         assert!(!cancelled());
-        let first = cancellable(async {
+        let first = cancellable("a", async {
             assert!(check_cancelled().is_ok());
-            assert!(cancel());
+            assert!(cancel("a"));
             check_cancelled()
         })
         .await;
         assert_eq!(first.unwrap_err().to_string(), CANCELLED);
         assert!(!cancelled());
-        assert!(!cancel());
-        assert!(cancellable(async { check_cancelled() }).await.is_ok());
+        assert!(!cancel("a"));
+        assert!(cancellable("a", async { check_cancelled() }).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn cancelling_one_job_leaves_the_others_running() {
+        let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+        let other = cancellable("b", async move {
+            rx.await.unwrap();
+            check_cancelled()
+        });
+        let first = cancellable("a", async move {
+            assert!(cancel("a"));
+            tx.send(()).unwrap();
+            check_cancelled()
+        });
+        let (first, other) = tokio::join!(first, other);
+        assert_eq!(first.unwrap_err().to_string(), CANCELLED);
+        assert!(other.is_ok());
+        assert!(!cancel("b"));
     }
 }

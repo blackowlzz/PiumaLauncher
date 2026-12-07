@@ -6,7 +6,7 @@
   import Select from './Select.svelte'
   import { t } from './i18n.svelte'
   import { formatBytes } from './meta'
-  import { app, notify } from './store.svelte'
+  import { app, newJobId, notify } from './store.svelte'
   import { copyText, ctx, type MenuItem } from './contextmenu'
 
   let { inst, busy = false }: { inst: Instance; busy?: boolean } = $props()
@@ -97,7 +97,7 @@
   const update = (e: ContentEntry) =>
     guard(e.fileName, async () => {
       const next = e.update
-      const name = await modrinth.updateContent(inst.id, kind, e.fileName)
+      const name = await modrinth.updateContent(newJobId('content'), inst.id, kind, e.fileName)
       rename(e.fileName, { fileName: name, version: next, update: null })
     })
 

@@ -868,4 +868,6 @@ export const hu: Record<string, string> = {
   "{n} Java versions can be updated, with better performance and security fixes.": "{n} Java-verzió frissíthető, jobb teljesítménnyel és biztonsági javításokkal.",
   "Close the game before updating Java": "Zárd be a játékot a Java frissítése előtt",
   "Learn more": "További információ",
+  "{n} in progress": "{n} folyamatban",
+  "Modpack": "Modpack",
 }

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { api, type Loader } from './api'
-  import { app, notify, play, reloadInstances } from './store.svelte'
-  import { stageText, t } from './i18n.svelte'
+  import { app, cancelJob, endJob, jobPercent, jobStatus, newJobId, notify, play, reloadInstances, startJob } from './store.svelte'
+  import { t } from './i18n.svelte'
   import Select from './Select.svelte'
   import { loaderNames } from './meta'
 
@@ -13,9 +13,11 @@
   let loader: Loader = $state('vanilla')
   let snapshots = $state(false)
   let launchAfter = $state(false)
-  let creating = $state(false)
-  const percent = $derived(app.install && app.install.total > 0 ? Math.round((app.install.done / app.install.total) * 100) : null)
-  const stage = $derived(creating && app.install ? stageText(app.install.stage) : '')
+  let jobId: string | null = $state(null)
+  const job = $derived(jobId ? app.jobs[jobId] : undefined)
+  const creating = $derived(!!job)
+  const percent = $derived(jobPercent(job))
+  const stage = $derived(job?.cancelling ? t('Cancelling…') : job?.progress ? jobStatus(job) : '')
   let nameInput: HTMLInputElement | undefined = $state()
 
   const choices = $derived(app.versions.filter((v) => v.kind === 'release' || (snapshots && v.kind === 'snapshot')))
@@ -40,21 +42,26 @@
   ]
 
   async function create() {
-    creating = true
-    app.install = null
+    if (creating) return
+    const id = newJobId('create')
+    const label = name.trim() || autoName
+    startJob(id, label, { cancellable: loader !== 'vanilla' })
+    jobId = id
     try {
-      const inst = await api.createInstance(name.trim() || autoName, chosen, loader)
+      const inst = await api.createInstance(id, label, chosen, loader)
       await reloadInstances()
       app.selectedId = inst.id
       onClose()
       if (launchAfter) await play(inst.id)
     } catch (e) {
-      notify(e)
+      notify(String(e) === 'Cancelled' ? t('Cancelled') : e)
     } finally {
-      creating = false
-      app.install = null
+      endJob(id)
+      jobId = null
     }
   }
+
+  const cancel = () => (job ? cancelJob(job.id) : onClose())
 
   onMount(() => nameInput?.focus())
 </script>
@@ -93,14 +100,14 @@
   {#if creating}
     <div class="prog" aria-live="polite">
       <div class="line" class:indeterminate={percent === null}><div style:width={percent !== null ? `${percent}%` : undefined}></div></div>
-      {#if stage}<span class="muted small">{stage}{percent !== null ? ` · ${percent}%` : ''}</span>{/if}
+      {#if stage}<span class="muted small">{stage}</span>{/if}
     </div>
   {/if}
 
   <div class="foot">
     <label class="inline"><input type="checkbox" bind:checked={launchAfter} />{t('Launch after install')}</label>
     <div class="row">
-      <button type="button" class="ghost" onclick={onClose}>{t('Cancel')}</button>
+      <button type="button" class="ghost" onclick={cancel} disabled={!!job && (!job.cancellable || job.cancelling)}>{t('Cancel')}</button>
       <button class="primary" type="submit" disabled={creating || !app.versions.length}>{creating ? `${t('Creating…')}${percent !== null ? ` ${percent}%` : ''}` : t('Create instance')}</button>
     </div>
   </div>

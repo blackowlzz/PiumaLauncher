@@ -1,20 +1,29 @@
 <script lang="ts">
   import { slide } from 'svelte/transition'
   import Icon from './Icon.svelte'
-  import { stageText, t } from './i18n.svelte'
-  import { app, updateRuntime } from './store.svelte'
+  import { t } from './i18n.svelte'
+  import { app, cancelJob, javaJob, jobPercent, jobStatus, updateRuntime, type Job } from './store.svelte'
 
   const list = $derived(app.javaUpdates)
   const playing = $derived(Object.values(app.games).some((g) => g.state === 'running' || g.state === 'preparing'))
-  const percent = $derived(app.install && app.install.total > 0 ? Math.round((app.install.done / app.install.total) * 100) : null)
-  let busy = $state(false)
+  const active = $derived(list.map((u) => javaJob(u.id)).filter((j): j is Job => !!j))
+  const busy = $derived(active.length > 0)
+  const cancelling = $derived(busy && active.every((j) => j.cancelling))
+  const percent = $derived.by(() => {
+    const all = active.map(jobPercent)
+    if (!all.length || all.some((p) => p === null)) return null
+    return Math.round((all as number[]).reduce((a, b) => a + b, 0) / all.length)
+  })
+  const status = $derived(
+    cancelling
+      ? t('Cancelling…')
+      : active.length === 1
+        ? `${active[0].label} · ${jobStatus(active[0])}`
+        : `${t('{n} in progress', { n: active.length })}${percent !== null ? ` · ${percent}%` : ''}`,
+  )
 
-  async function updateAll() {
-    if (busy || app.javaBusy) return
-    busy = true
-    for (const u of [...list]) if (!(await updateRuntime(u))) break
-    busy = false
-  }
+  const updateAll = () => Promise.all(list.filter((u) => !javaJob(u.id)).map(updateRuntime))
+  const cancelAll = () => active.forEach((j) => cancelJob(j.id))
 </script>
 
 {#if list.length && !app.javaUpdatesDismissed}
@@ -25,7 +34,7 @@
       <strong>{t('New Java version available')}</strong>
       <span class="muted">
         {#if busy}
-          {app.install ? stageText(app.install.stage) : t('Installing…')}{percent !== null ? ` · ${percent}%` : ''}
+          {status}
         {:else if list.length === 1}
           {t('{name} is out, with better performance and security fixes.', { name: `${list[0].label} ${list[0].latest ?? list[0].major}` })}
         {:else}
@@ -33,8 +42,12 @@
         {/if}
       </span>
     </div>
-    <button class="primary" onclick={updateAll} disabled={busy || playing || app.javaBusy !== null} title={playing ? t('Close the game before updating Java') : undefined}>{t('Update')}</button>
-    <button class="ghost" onclick={() => (app.javaUpdatesDismissed = true)} disabled={busy}>{t('Later')}</button>
+    {#if busy}
+      <button onclick={cancelAll} disabled={cancelling}>{t('Cancel')}</button>
+    {:else}
+      <button class="primary" onclick={updateAll} disabled={playing} title={playing ? t('Close the game before updating Java') : undefined}>{t('Update')}</button>
+      <button class="ghost" onclick={() => (app.javaUpdatesDismissed = true)}>{t('Later')}</button>
+    {/if}
   </div>
 {/if}
 

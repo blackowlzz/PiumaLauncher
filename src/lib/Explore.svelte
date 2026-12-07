@@ -10,15 +10,16 @@
   import { onMount } from 'svelte'
   import { modrinth, type InstalledProject, type ModFile, type ProjectHit, type ProjectType, type SearchResult, type Tags } from './api'
   import { locale, stageText, t } from './i18n.svelte'
-  import { app, installProject, notify, openProject, updateInstalled } from './store.svelte'
+  import { app, cancelJob, installProject, jobPercent, notify, openProject, packBusy, packHasUpdate, packInstance, projectJob, updateInstalled, visibleJobs } from './store.svelte'
   import Icon from './Icon.svelte'
+  import NavIcon from './NavIcon.svelte'
   import ProjectCard from './ProjectCard.svelte'
   import Select from './Select.svelte'
   import { categoryName, contentKindOf, formatBytes } from './meta'
 
-  const types: { id: ProjectType; label: string; icon: 'box' | 'package' | 'palette' | 'sun' }[] = [
-    { id: 'modpack', label: 'Modpack', icon: 'box' },
-    { id: 'mod', label: 'Mod', icon: 'package' },
+  const types: { id: ProjectType; label: string; icon: 'stack' | 'puzzle' | 'palette' | 'sun' }[] = [
+    { id: 'modpack', label: 'Modpack', icon: 'stack' },
+    { id: 'mod', label: 'Mod', icon: 'puzzle' },
     { id: 'resourcepack', label: 'Resource pack', icon: 'palette' },
     { id: 'shader', label: 'Shader', icon: 'sun' },
   ]
@@ -35,6 +36,19 @@
   let categories: string[] = $state(restore?.categories ?? [])
   let view: 'grid' | 'list' = $state(restore?.view ?? 'grid')
   let showFilters = $state(false)
+
+  function fitFilters(node: HTMLElement) {
+    const scroller = node.closest('main')
+    if (!scroller) return
+    const fit = () => {
+      const pad = parseFloat(getComputedStyle(scroller).paddingBottom) || 0
+      node.style.setProperty('--fmax', `${Math.max(200, scroller.clientHeight - pad)}px`)
+    }
+    const ro = new ResizeObserver(fit)
+    ro.observe(scroller)
+    fit()
+    return { destroy: () => ro.disconnect() }
+  }
   let expanded = $state<Record<string, boolean>>({})
   let hits: ProjectHit[] = $state([])
   let total = $state(0)
@@ -171,10 +185,11 @@
     if (entry?.update && target) void updateInstalled(target.id, type, entry.fileName, h.projectId)
     else void installProject(h, type)
   }
-  const label = (h: ProjectHit) => {
-    const entry = installedMap.get(h.projectId)
-    return app.installingId === h.projectId ? t('Installing…') : entry?.update ? t('Update') : entry ? t('Installed') : t('Install')
-  }
+  const isInstalled = (h: ProjectHit) => (type === 'modpack' ? !!packInstance(h.projectId) : installedMap.has(h.projectId))
+  const hasUpdate = (h: ProjectHit) => (type === 'modpack' ? packHasUpdate(h.projectId) : !!installedMap.get(h.projectId)?.update)
+  const isBusy = (h: ProjectHit) => (type === 'modpack' ? packBusy(h.projectId) : !!projectJob(h.projectId))
+  const label = (h: ProjectHit) =>
+    isBusy(h) ? t('Installing…') : hasUpdate(h) ? t('Update') : isInstalled(h) ? t('Installed') : t('Install')
 
   const remove = async (f: ModFile) => {
     if (!target) return
@@ -188,8 +203,7 @@
 
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
   const fmt = (n: number) => new Intl.NumberFormat(locale(), { notation: 'compact' }).format(n)
-  const progress = $derived(app.install && app.installingId ? app.install : null)
-  const percent = $derived(progress && progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : null)
+  const projectJobs = $derived(visibleJobs().filter((j) => j.id.startsWith('pack:') || j.id.startsWith('content:')))
 
   function reset() {
     query = ''
@@ -210,7 +224,7 @@
   <section class="results">
     <div class="kinds" role="tablist" aria-label={t('Type')}>
       {#each types as ty}
-        <button class="kind" role="tab" aria-selected={type === ty.id} onclick={() => (type = ty.id)}><Icon name={ty.icon} size={15} />{ty.label}</button>
+        <button class="kind" role="tab" aria-selected={type === ty.id} onclick={() => (type = ty.id)}><NavIcon name={ty.icon} size={15} bare />{ty.label}</button>
       {/each}
     </div>
 
@@ -237,12 +251,17 @@
       <button class="fbtn" onclick={() => (showFilters = !showFilters)} aria-expanded={showFilters}><Icon name="filter" size={16} /> {t('Filters')}</button>
     </div>
 
-    {#if progress}
+    {#each projectJobs as job (job.id)}
+      {@const percent = jobPercent(job)}
       <div class="progress">
-        <div class="row small"><span class="grow">{stageText(progress.stage)}</span><span class="muted">{percent !== null ? `${percent}%` : ''}</span></div>
+        <div class="row small">
+          <span class="grow">{job.label} · {job.cancelling ? t('Cancelling…') : job.progress ? stageText(job.progress.stage) : t('Installing…')}</span>
+          <span class="muted">{percent !== null ? `${percent}%` : ''}</span>
+          <button class="ghost jx" onclick={() => cancelJob(job.id)} disabled={job.cancelling}>{t('Cancel')}</button>
+        </div>
         <div class="line" class:indeterminate={percent === null}><div style:width={percent !== null ? `${percent}%` : undefined}></div></div>
       </div>
-    {/if}
+    {/each}
 
 
     {#if cantInstall}
@@ -254,7 +273,7 @@
     {#if view === 'grid'}
       <div class="cards" aria-busy={loading}>
         {#each hits as h, n (h.projectId)}
-          <ProjectCard index={n % 20} hit={h} busy={app.installingId === h.projectId} disabled={app.installingId !== null} installed={installedMap.has(h.projectId)} update={!!installedMap.get(h.projectId)?.update} onInstall={() => act(h)} onOpen={() => openProject(h, type)} />
+          <ProjectCard index={n % 20} hit={h} busy={isBusy(h)} disabled={isBusy(h)} installed={isInstalled(h)} update={hasUpdate(h)} onInstall={() => act(h)} onOpen={() => openProject(h, type)} />
         {/each}
         {#if loading && !hits.length}
           {#each Array(8) as _, n}<div class="sk" style:--d="{n * 40}ms"></div>{/each}
@@ -271,7 +290,7 @@
               <div class="muted small">{t('{n} downloads', { n: fmt(h.downloads) })}{h.latestMc ? ` · ${t('up to {version}', { version: h.latestMc })}` : ''}</div>
             </div>
             <button onclick={() => openProject(h, type)}>{t('Details')}</button>
-            <button class:primary={!installedMap.has(h.projectId) || installedMap.get(h.projectId)?.update} onclick={() => act(h)} disabled={app.installingId !== null}>{label(h)}</button>
+            <button class:primary={!isInstalled(h) || hasUpdate(h)} onclick={() => act(h)} disabled={isBusy(h)}>{label(h)}</button>
           </div>
         {/each}
       </div>
@@ -299,7 +318,7 @@
     {/if}
   </section>
 
-  <aside class="filters" class:open={showFilters} aria-label={t('Filters')}>
+  <aside class="filters" class:open={showFilters} aria-label={t('Filters')} use:fitFilters>
     <div class="fhead">
       <span class="ft">{t('Filters')}{#if active}<span class="badge">{active}</span>{/if}</span>
       {#if active || query}<button class="ghost small reset" onclick={reset}>{t('Reset')}</button>{/if}
@@ -376,6 +395,7 @@
   .fbtn { display: none; align-items: center; gap: 6px; }
   .count, .note { margin: 0; }
   .progress { display: grid; gap: 8px; max-width: 560px; }
+  .jx { padding: 4px 10px; font-size: 12px; }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
   .sk { position: relative; overflow: hidden; aspect-ratio: 4 / 5; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); animation: skin 400ms ease both var(--d); }
   .sk::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(128, 128, 128, 0.14) 50%, transparent 70%); animation: shimmer 1.5s infinite; }
@@ -393,7 +413,7 @@
   .kind:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
   .kind[aria-selected='true'], .kind[aria-selected='true']:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
 
-  .filters { position: sticky; top: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 26px; margin: 0 -10px; padding: 0 10px; max-height: calc(100vh - 170px); overflow: auto; scrollbar-width: none; }
+  .filters { position: sticky; top: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 26px; margin: 0 -10px; padding: 0 10px; max-height: var(--fmax, calc(100vh - 170px)); overflow: auto; scrollbar-width: none; }
   .fhead { display: flex; align-items: center; justify-content: space-between; min-height: 30px; }
   .ft { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; letter-spacing: -0.02em; }
   .badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--inv-text); background: var(--inv-bg); }

@@ -2,7 +2,7 @@
   import { causes } from './crashinfo'
   import { fade, slide } from 'svelte/transition'
   import { api, type CrashCause, type CrashFix } from './api'
-  import { app, notify, play, reloadInstances } from './store.svelte'
+  import { app, endJob, notify, play, reloadInstances, startJob } from './store.svelte'
   import { stageText, t } from './i18n.svelte'
   import Icon from './Icon.svelte'
 
@@ -35,7 +35,7 @@
   const chips = $derived(crash?.subject && modCauses.includes(crash.cause) ? crash.subject.split(', ') : [])
   const quote = $derived(crash?.subject && ['jvmArgs', 'unknown', 'nativeCrash'].includes(crash.cause) ? crash.subject : null)
   const progress = $derived.by(() => {
-    const p = app.install
+    const p = crash ? app.jobs[`fix:${crash.instanceId}`]?.progress : null
     if (phase !== 'working' || !p) return null
     return `${stageText(p.stage)}${p.total > 0 ? ` · ${Math.round((p.done / p.total) * 100)}%` : ''}`
   })
@@ -61,10 +61,11 @@
 
   async function fix() {
     if (!crash || phase !== 'idle') return
+    const job = `fix:${crash.instanceId}`
+    if (!startJob(job, crash.instanceId, { cancellable: false, hidden: true, instances: [crash.instanceId] })) return
     phase = 'working'
-    app.install = null
     try {
-      await api.applyCrashFix(crash.instanceId)
+      await api.applyCrashFix(job, crash.instanceId)
       await reloadInstances()
       phase = 'done'
       setTimeout(() => primary?.focus(), 0)
@@ -72,7 +73,7 @@
       phase = 'idle'
       notify(e)
     } finally {
-      app.install = null
+      endJob(job)
     }
   }
 
