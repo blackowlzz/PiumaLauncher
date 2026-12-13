@@ -198,7 +198,6 @@ struct Ctx {
     inst: Instance,
     effective_max: u32,
     ceiling: u32,
-    auto: bool,
     mods: Mods,
 }
 
@@ -313,10 +312,10 @@ fn memory(text: &[String], ctx: &Ctx) -> Option<Found> {
         let mb = ctx.inst.memory_max_mb.max(ctx.inst.memory_min_mb);
         return Some(Found::new("heapTooLarge", None, Some(Fix::Memory { mb }), mismatch));
     }
-    let big = has(text, &["Could not reserve enough space", "Invalid maximum heap size", "insufficient memory for the Java Runtime", "Cannot allocate memory"]);
+    let big = has(text, &["Could not reserve enough space", "Invalid maximum heap size", "insufficient memory for the Java Runtime", "Cannot allocate memory", "paging file is too small"]);
     if !big.is_empty() {
         let mb = round_down(ctx.effective_max / 2).max(1024);
-        let fix = (!ctx.auto && mb < ctx.effective_max).then_some(Fix::Memory { mb });
+        let fix = (mb < ctx.effective_max).then_some(Fix::Memory { mb });
         return Some(Found::new("heapTooLarge", None, fix, big));
     }
     let oom = has(text, &["java.lang.OutOfMemoryError"]);
@@ -579,11 +578,10 @@ fn analyze(inst: Instance, code: Option<i32>, since: SystemTime, tail: Vec<Strin
     let native = native_file.as_deref().and_then(read_capped);
     let prefs = settings::load();
     let eff = optimizer::effective(&inst, &prefs);
-    let ceiling = (optimizer::hardware().total_mb * 75 / 100).max(1024) as u32;
+    let ceiling = optimizer::ceiling(&optimizer::hardware());
     let mut ctx = Ctx {
         effective_max: eff.memory_max_mb,
         ceiling,
-        auto: prefs.auto_optimize,
         mods: Mods { dir: game.join("mods"), jars: None },
         inst,
     };
@@ -634,6 +632,8 @@ pub async fn apply(client: &reqwest::Client, id: &str, progress: modrinth::Progr
             }
         }
         Fix::Memory { mb } => {
+            let current = optimizer::effective(&inst, &settings::load()).memory_max_mb;
+            inst.memory_cap_mb = (mb < current).then_some(mb);
             inst.custom_performance = true;
             inst.memory_max_mb = mb;
             inst.memory_min_mb = inst.memory_min_mb.min(mb);
@@ -700,6 +700,7 @@ mod tests {
                 custom_performance: true,
                 memory_max_mb: 4096,
                 memory_min_mb: 1024,
+                memory_cap_mb: None,
                 flag_profile: FlagProfile::Balanced,
                 java_path: java.map(String::from),
                 extra_jvm_args: args.into(),
@@ -710,7 +711,6 @@ mod tests {
             },
             effective_max: 4096,
             ceiling: 12288,
-            auto: false,
             mods: Mods { dir: PathBuf::from("/nonexistent"), jars: Some(vec![]) },
         }
     }
@@ -758,6 +758,10 @@ mod tests {
         assert_eq!(f.fix, Some(Fix::Memory { mb: 6144 }));
         let f = run("Error occurred during initialization of VM\nCould not reserve enough space for 8388608KB object heap", &mut ctx(None, ""));
         assert_eq!((f.cause, f.fix), ("heapTooLarge", Some(Fix::Memory { mb: 2048 })));
+        let f = run("There is insufficient memory for the Java Runtime Environment to continue.\nNative memory allocation (mmap) failed to map 268435456 bytes for G1 virtual space", &mut ctx(None, ""));
+        assert_eq!((f.cause, f.fix), ("heapTooLarge", Some(Fix::Memory { mb: 2048 })));
+        let f = run("ZGC: Failed to commit memory (The paging file is too small for this operation to complete.)", &mut ctx(None, ""));
+        assert_eq!(f.cause, "heapTooLarge");
     }
 
     #[test]

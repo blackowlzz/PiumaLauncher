@@ -2,6 +2,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
+use crate::hostenv::HostEnv;
 use crate::minecraft::{self, VersionJson};
 use crate::net::{self, Check, Job};
 use crate::{java, paths, runtime};
@@ -288,6 +289,7 @@ async fn install_forge_like(
 
     progress("Installing the loader", 0, 0);
     let run = tokio::process::Command::new(&java.path)
+        .host_env()
         .arg("-jar")
         .arg(&jar)
         .arg("--installClient")

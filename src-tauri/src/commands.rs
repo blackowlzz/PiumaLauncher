@@ -64,7 +64,10 @@ pub async fn create_instance(app: AppHandle, job: String, name: String, mc_versi
 
 #[tauri::command]
 pub fn update_instance(mut instance: Instance) -> Result<()> {
-    instance.pack = instance::get(&instance.id)?.pack;
+    let stored = instance::get(&instance.id)?;
+    let same_memory = stored.custom_performance == instance.custom_performance && stored.memory_max_mb == instance.memory_max_mb;
+    instance.memory_cap_mb = stored.memory_cap_mb.filter(|_| same_memory);
+    instance.pack = stored.pack;
     instance::save(&instance)
 }
 

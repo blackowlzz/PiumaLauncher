@@ -2890,7 +2890,7 @@ dependencies = [
 
 [[package]]
 name = "piuma-launcher"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "base64 0.23.1",
  "dirs",
@@ -2916,6 +2916,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "uuid",
+ "windows-sys 0.61.2",
  "zip 9.0.1",
 ]
 

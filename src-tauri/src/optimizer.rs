@@ -9,7 +9,24 @@ use crate::settings::Settings;
 pub struct Hardware {
     pub total_mb: u64,
     pub available_mb: u64,
+    pub commit_mb: Option<u64>,
     pub cores: usize,
+}
+
+const NATIVE_OVERHEAD_MB: u64 = 1024;
+
+#[cfg(windows)]
+fn commit_available_mb() -> Option<u64> {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut status: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
+    status.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+    let ok = unsafe { GlobalMemoryStatusEx(&mut status) } != 0;
+    ok.then(|| status.ullAvailPageFile / 1_048_576)
+}
+
+#[cfg(not(windows))]
+fn commit_available_mb() -> Option<u64> {
+    None
 }
 
 pub fn hardware() -> Hardware {
@@ -18,6 +35,7 @@ pub fn hardware() -> Hardware {
     Hardware {
         total_mb: sys.total_memory() / 1_048_576,
         available_mb: sys.available_memory() / 1_048_576,
+        commit_mb: commit_available_mb(),
         cores: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
     }
 }
@@ -58,6 +76,14 @@ fn round_down(mb: u64, step: u64) -> u64 {
     mb / step * step
 }
 
+pub fn ceiling(hw: &Hardware) -> u32 {
+    let mut max = hw.total_mb * 75 / 100;
+    if let Some(commit) = hw.commit_mb {
+        max = max.min(commit.saturating_sub(NATIVE_OVERHEAD_MB));
+    }
+    round_down(max, 256).max(1024) as u32
+}
+
 pub fn recommend(hw: &Hardware, mod_count: u32) -> Recommendation {
     let tier = tier_of(hw);
     let mut reasons = Vec::new();
@@ -89,7 +115,7 @@ pub fn recommend(hw: &Hardware, mod_count: u32) -> Recommendation {
         reasons.push("Many mods are installed, so some extra memory was added.");
     }
 
-    let cap = (hw.total_mb * 65 / 100).min((hw.available_mb * 85 / 100).max(1024));
+    let cap = (hw.total_mb * 65 / 100).min((hw.available_mb * 85 / 100).max(1024)).min(ceiling(hw) as u64);
     if max > cap {
         max = cap;
         reasons.push("Memory was limited to what your computer can spare right now.");
@@ -158,18 +184,19 @@ pub fn effective(inst: &Instance, settings: &Settings) -> Effective {
     } else {
         (settings.default_memory_max_mb, settings.default_memory_min_mb, settings.default_flag_profile)
     };
+    let cap = inst.memory_cap_mb.unwrap_or(u32::MAX).max(512);
     if !settings.auto_optimize {
+        let memory_max_mb = base_max.min(cap);
         return Effective {
-            memory_max_mb: base_max,
-            memory_min_mb: base_min.min(base_max),
+            memory_max_mb,
+            memory_min_mb: base_min.min(memory_max_mb),
             flag_profile: base_profile,
             tuning: settings.tuning.clone(),
         };
     }
     let hw = hardware();
     let rec = recommend(&hw, count_mods(&inst.id));
-    let ceiling = (hw.total_mb * 75 / 100).max(1024) as u32;
-    let memory_max_mb = rec.memory_max_mb.max(base_max.min(ceiling));
+    let memory_max_mb = rec.memory_max_mb.max(base_max).min(ceiling(&hw)).min(cap);
     let memory_min_mb = rec.memory_min_mb.min(memory_max_mb);
     let flag_profile = if base_profile == FlagProfile::None { FlagProfile::None } else { rec.flag_profile };
     let mut tuning = rec.tuning;
@@ -183,7 +210,7 @@ mod tests {
     use super::*;
 
     fn hw(total_mb: u64, cores: usize) -> Hardware {
-        Hardware { total_mb, available_mb: total_mb * 7 / 10, cores }
+        Hardware { total_mb, available_mb: total_mb * 7 / 10, commit_mb: None, cores }
     }
 
     #[test]
@@ -205,7 +232,7 @@ mod tests {
 
     #[test]
     fn memory_never_exceeds_what_is_free() {
-        let h = Hardware { total_mb: 16384, available_mb: 3000, cores: 8 };
+        let h = Hardware { total_mb: 16384, available_mb: 3000, commit_mb: None, cores: 8 };
         let r = recommend(&h, 0);
         assert!(r.memory_max_mb as u64 <= 3000);
         assert!(r.memory_min_mb <= r.memory_max_mb);
@@ -216,5 +243,15 @@ mod tests {
         let plain = recommend(&hw(16384, 8), 0).memory_max_mb;
         let heavy = recommend(&hw(16384, 8), 150).memory_max_mb;
         assert!(heavy > plain);
+    }
+
+    #[test]
+    fn windows_commit_limit_caps_memory() {
+        let h = Hardware { total_mb: 16384, available_mb: 12000, commit_mb: Some(4000), cores: 8 };
+        assert_eq!(ceiling(&h), 2816);
+        assert!(recommend(&h, 250).memory_max_mb <= 2816);
+        let tight = Hardware { commit_mb: Some(900), ..h };
+        assert_eq!(ceiling(&tight), 1024);
+        assert_eq!(ceiling(&Hardware { commit_mb: None, ..h }), 12288);
     }
 }

@@ -246,6 +246,7 @@ mod tests {
             custom_performance: false,
             memory_max_mb: 2048,
             memory_min_mb: 512,
+            memory_cap_mb: None,
             flag_profile: Default::default(),
             java_path: None,
             extra_jvm_args: String::new(),

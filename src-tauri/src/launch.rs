@@ -12,6 +12,7 @@ use tokio::sync::oneshot;
 
 use crate::accounts::{self, Account, AccountKind};
 use crate::error::{Error, Result};
+use crate::hostenv::HostEnv;
 use crate::{aot, backup, console, crash, diag, flags, options_sync, procs, startup};
 use crate::install::{self, Prepared};
 use crate::instance::Instance;
@@ -231,7 +232,7 @@ fn game_command(launch: &crate::instance::LaunchOptions, java: &str, args: Vec<S
         }
         None => Command::new(java),
     };
-    cmd.args(args).envs(launch.env_vars()).current_dir(game_dir);
+    cmd.host_env().args(args).envs(launch.env_vars()).current_dir(game_dir);
     cmd
 }
 
@@ -957,6 +958,7 @@ pub(crate) mod tests {
                 custom_performance: true,
                 memory_max_mb: 2048,
                 memory_min_mb: 512,
+                memory_cap_mb: None,
                 flag_profile: FlagProfile::Balanced,
                 java_path: None,
                 extra_jvm_args: String::new(),
@@ -1011,7 +1013,7 @@ pub(crate) mod tests {
         let id = "jtest-args";
         let inst = Instance {
             id: id.into(), name: id.into(), mc_version: mc.clone(), loader: Loader::Vanilla, loader_version: None, launch_version: None,
-            custom_performance: true, memory_max_mb: 2048, memory_min_mb: 512, flag_profile: FlagProfile::Balanced, java_path: None,
+            custom_performance: true, memory_max_mb: 2048, memory_min_mb: 512, memory_cap_mb: None, flag_profile: FlagProfile::Balanced, java_path: None,
             extra_jvm_args: String::new(), icon_url: None, banner_url: None, pack: None, launch: crate::instance::LaunchOptions::default(),
         };
         let game_dir = paths::game_dir(id);
@@ -1270,6 +1272,7 @@ pub(crate) mod tests {
             custom_performance: true,
             memory_max_mb: 1024,
             memory_min_mb: 256,
+            memory_cap_mb: None,
             flag_profile: FlagProfile::Low,
             java_path: None,
             extra_jvm_args: String::new(),

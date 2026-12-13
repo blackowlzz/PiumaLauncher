@@ -25,6 +25,8 @@ pub struct Instance {
     pub memory_max_mb: u32,
     #[serde(default = "default_min")]
     pub memory_min_mb: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_cap_mb: Option<u32>,
     #[serde(default)]
     pub flag_profile: FlagProfile,
     #[serde(default)]
@@ -231,6 +233,7 @@ pub fn create(
         custom_performance: false,
         memory_max_mb: defaults.default_memory_max_mb,
         memory_min_mb: defaults.default_memory_min_mb,
+        memory_cap_mb: None,
         flag_profile: defaults.default_flag_profile,
         java_path: None,
         extra_jvm_args: defaults.default_extra_jvm_args.clone(),

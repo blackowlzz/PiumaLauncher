@@ -104,7 +104,13 @@ pub fn report(running: &[String]) -> String {
     let mut out = vec![
         format!("PiumaLauncher {}", env!("CARGO_PKG_VERSION")),
         format!("OS: {}", os()),
-        format!("RAM: {} MB ({} MB free) · CPU threads: {}", hw.total_mb, hw.available_mb, hw.cores),
+        format!(
+            "RAM: {} MB ({} MB free{}) · CPU threads: {}",
+            hw.total_mb,
+            hw.available_mb,
+            hw.commit_mb.map(|c| format!(", {c} MB committable")).unwrap_or_default(),
+            hw.cores
+        ),
         format!("Data folder: {}", paths::root().display()),
         format!("Account: {account}"),
         format!("Default Java: {}", prefs.preferred_java.as_deref().unwrap_or("automatic")),

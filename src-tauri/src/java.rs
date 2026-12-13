@@ -8,6 +8,8 @@ use std::time::{Duration, SystemTime};
 use serde::Serialize;
 use tokio::process::Command;
 
+use crate::hostenv::HostEnv;
+
 use crate::paths;
 
 #[derive(Debug, Serialize, Clone)]
@@ -108,6 +110,7 @@ pub async fn probe(path: &Path) -> Option<JavaInstall> {
 
 async fn run_probe(path: &Path) -> Option<JavaInstall> {
     let child = Command::new(path)
+        .host_env()
         .arg("-version")
         .stdin(Stdio::null())
         .stdout(Stdio::null())

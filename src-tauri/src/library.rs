@@ -6,6 +6,7 @@ use std::time::UNIX_EPOCH;
 use serde::Serialize;
 
 use crate::error::{Error, Result};
+use crate::hostenv::HostEnv;
 use crate::instance::{self, Instance};
 use crate::paths;
 
@@ -81,35 +82,31 @@ pub fn open_url(url: &str) -> Result<()> {
     if parsed.scheme() != "https" || parsed.host_str().is_none() {
         return Err(Error::msg("Only https links can be opened"));
     }
-    let opener = if cfg!(windows) {
-        "explorer"
-    } else if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-    Command::new(opener)
-        .arg(parsed.as_str())
-        .spawn()
-        .map_err(|e| Error::msg(format!("Couldn't open the link ({opener}): {e}")))?;
-    Ok(())
+    open_with_system(parsed.as_str().as_ref(), "link")
 }
 
 pub fn open_path(dir: &Path) -> Result<()> {
     if !dir.exists() {
         std::fs::create_dir_all(dir)?;
     }
-    let opener = if cfg!(windows) {
-        "explorer"
-    } else if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-    Command::new(opener)
-        .arg(dir)
+    open_with_system(dir.as_os_str(), "folder")
+}
+
+const OPENER: &str = if cfg!(windows) {
+    "explorer"
+} else if cfg!(target_os = "macos") {
+    "open"
+} else {
+    "xdg-open"
+};
+
+fn open_with_system(target: &std::ffi::OsStr, what: &str) -> Result<()> {
+    let mut child = Command::new(OPENER)
+        .arg(target)
+        .host_env()
         .spawn()
-        .map_err(|e| Error::msg(format!("Couldn't open the folder ({opener}): {e}")))?;
+        .map_err(|e| Error::msg(format!("Couldn't open the {what} ({OPENER}): {e}")))?;
+    std::thread::spawn(move || child.wait());
     Ok(())
 }
 

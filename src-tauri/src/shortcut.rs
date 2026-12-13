@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 
 use crate::error::{Error, Result};
+#[cfg(target_os = "linux")]
+use crate::hostenv::HostEnv;
 use crate::instance::Instance;
 #[cfg(target_os = "linux")]
 use crate::paths;
@@ -75,6 +77,7 @@ pub async fn create(client: &reqwest::Client, inst: &Instance) -> Result<()> {
         if std::fs::write(&file, &body).is_ok() {
             let _ = std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755));
             let _ = std::process::Command::new("gio")
+                .host_env()
                 .args(["set", &file.to_string_lossy(), "metadata::trusted", "true"])
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())

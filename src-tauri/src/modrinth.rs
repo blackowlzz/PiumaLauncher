@@ -1911,6 +1911,7 @@ mod tests {
             custom_performance: true,
             memory_max_mb: 1024,
             memory_min_mb: 256,
+            memory_cap_mb: None,
             flag_profile: crate::flags::FlagProfile::Low,
             java_path: None,
             extra_jvm_args: String::new(),

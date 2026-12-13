@@ -10,6 +10,7 @@ mod error;
 mod flags;
 mod fsx;
 mod gpu;
+mod hostenv;
 mod install;
 mod instance;
 mod java;
