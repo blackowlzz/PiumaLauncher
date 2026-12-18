@@ -55,7 +55,7 @@ pub fn list_worlds(instance_id: &str) -> Result<Vec<World>> {
             }
         })
         .collect();
-    worlds.sort_by(|a, b| b.modified_ms.cmp(&a.modified_ms));
+    worlds.sort_by_key(|w| std::cmp::Reverse(w.modified_ms));
     Ok(worlds)
 }
 

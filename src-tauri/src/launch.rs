@@ -21,7 +21,7 @@ use crate::loaders::Loader;
 use crate::microsoft::{self, Session};
 use crate::minecraft::{rules_allow, Arg, OneOrMany};
 use crate::servers::{self, QuickPlay};
-use crate::{net, paths, power, presence, runtime, settings, stats, Running};
+use crate::{net, nettypatch, paths, power, presence, proxy, runtime, settings, stats, warp, Running};
 
 const SHIM_CLASS: &[u8] = include_bytes!("../shim/PiumaShim.class");
 const TOKEN_PLACEHOLDER: &str = "@@PIUMA_TOKEN@@";
@@ -49,7 +49,7 @@ fn ensure_shim() -> Result<()> {
     Ok(())
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 struct StateEvent<'a> {
     instance_id: &'a str,
@@ -61,8 +61,16 @@ struct StateEvent<'a> {
     code: Option<i32>,
 }
 
-fn emit_state(app: &AppHandle, id: &str, state: &str, stage: Option<&str>, done: u32, total: u32, message: Option<String>, code: Option<i32>) {
-    let _ = app.emit("game-state", StateEvent { instance_id: id, state, stage, done, total, message, code });
+fn emit(app: &AppHandle, event: StateEvent) {
+    let _ = app.emit("game-state", event);
+}
+
+fn emit_progress(app: &AppHandle, id: &str, stage: &str, done: u32, total: u32) {
+    emit(app, StateEvent { instance_id: id, state: "preparing", stage: Some(stage), done, total, ..Default::default() });
+}
+
+fn emit_error(app: &AppHandle, id: &str, message: String) {
+    emit(app, StateEvent { instance_id: id, state: "error", message: Some(message), ..Default::default() });
 }
 
 #[derive(Serialize, Clone)]
@@ -236,12 +244,12 @@ fn game_command(launch: &crate::instance::LaunchOptions, java: &str, args: Vec<S
     cmd
 }
 
-async fn start(app: &AppHandle, inst: &Instance, acc: &Account, quick: Option<&QuickPlay>, close_leftovers: bool) -> Result<(Child, Option<String>, bool, Option<aot::Training>)> {
+async fn start(app: &AppHandle, inst: &Instance, acc: &Account, quick: Option<&QuickPlay>, close_leftovers: bool, relay: Option<&proxy::Session>) -> Result<(Child, Option<String>, bool, Option<aot::Training>)> {
     let client = net::client();
     let progress = |stage: &str, done: u32, total: u32| {
-        emit_state(app, &inst.id, "preparing", Some(stage), done, total, None, None)
+        emit_progress(app, &inst.id, stage, done, total)
     };
-    emit_state(app, &inst.id, "preparing", Some("Preparing"), 0, 0, None, None);
+    emit_progress(app, &inst.id, "Preparing", 0, 0);
 
     if close_leftovers {
         progress("Closing the old game", 0, 0);
@@ -271,11 +279,17 @@ async fn start(app: &AppHandle, inst: &Instance, acc: &Account, quick: Option<&Q
         let id = inst.id.clone();
         let app = app.clone();
         let _ = tokio::task::spawn_blocking(move || {
-            backup::auto(&id, "launch", &|done, total| emit_state(&app, &id, "preparing", Some("Backing up worlds"), done, total, None, None))
+            backup::auto(&id, "launch", &|done, total| emit_progress(&app, &id, "Backing up worlds", done, total))
         })
         .await;
     }
-    let prep = install::prepare(&client, inst.launch_id(), &inst.id, game_dir.clone(), &progress).await?;
+    let mut prep = install::prepare(&client, inst.launch_id(), &inst.id, game_dir.clone(), &progress).await?;
+    if relay.is_some() {
+        let classpath = prep.classpath.clone();
+        prep.classpath = tokio::task::spawn_blocking(move || nettypatch::patch_classpath(&classpath))
+            .await
+            .map_err(|e| Error::msg(e.to_string()))??;
+    }
 
     progress("Looking for Java", 0, 0);
     let required = java_target(prep.resolved.required_java(), prep.resolved.uses_lwjgl3(), inst.loader);
@@ -320,6 +334,11 @@ async fn start(app: &AppHandle, inst: &Instance, acc: &Account, quick: Option<&Q
     options_sync::apply(inst);
     let mut args = build_args(&prep, inst, acc, session.as_ref(), &java, quick)?;
     let main_class = prep.resolved.version.main_class.clone().unwrap_or_default();
+    if let Some(r) = relay {
+        let at = args.iter().position(|a| a == "PiumaShim" || *a == main_class).unwrap_or(args.len());
+        args.splice(at..at, r.jvm_args());
+        args.extend(r.game_args());
+    }
     let classpath: Vec<std::path::PathBuf> = session.is_some().then(paths::shim_jar).into_iter().chain(prep.classpath.iter().cloned()).collect();
     let training = if settings::load().aot_cache {
         aot::apply(&inst.id, &java, &mut args, &main_class, &classpath)
@@ -333,6 +352,9 @@ async fn start(app: &AppHandle, inst: &Instance, acc: &Account, quick: Option<&Q
         diag::log(format!("{}: launching through {}", inst.id, wrapper.join(" ")));
     }
     let mut cmd = game_command(&launch, &java.path, args, &game_dir);
+    if let Some(r) = relay {
+        cmd.env("PIUMA_PROXY", r.env_value());
+    }
     cmd.stdin(if session.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -384,6 +406,57 @@ fn forward_lines<R: AsyncRead + Unpin + Send + 'static>(app: AppHandle, id: Stri
     })
 }
 
+const WARP_NOTICE: &str = "Starting Cloudflare WARP to hide your IP, as you chose in Settings > Security. It can take up to 20 seconds, and Discord calls or other connections may drop for a few seconds while your IP changes.";
+
+struct Protection {
+    shield: Option<warp::Shield>,
+    relay: Option<proxy::Session>,
+}
+
+impl Protection {
+    async fn release(self) {
+        if let Some(s) = self.shield {
+            warp::release(s).await;
+        }
+        if let Some(r) = self.relay {
+            proxy::stop(r);
+        }
+    }
+}
+
+async fn protect(app: &AppHandle, id: &str) -> Result<Protection> {
+    let mut guard = Protection { shield: None, relay: None };
+    if settings::load().hide_ip {
+        emit(app, StateEvent { instance_id: id, state: "preparing", stage: Some("Connecting to Cloudflare WARP"), message: Some(WARP_NOTICE.into()), ..Default::default() });
+        let report = |stage: &str, done: u64, total: u64| {
+            emit_progress(app, id, stage, u32::try_from(done).unwrap_or(u32::MAX), u32::try_from(total).unwrap_or(u32::MAX))
+        };
+        guard.shield = Some(warp::shield(&report).await?);
+    }
+    if let Some(cfg) = proxy::active_config() {
+        emit_progress(app, id, "Connecting to your proxy", 0, 0);
+        match proxy::open(cfg).await {
+            Ok(relay) => {
+                diag::log(format!("{id}: the game goes out through your proxy"));
+                guard.relay = Some(relay);
+            }
+            Err(e) => {
+                guard.release().await;
+                return Err(e);
+            }
+        }
+    }
+    Ok(guard)
+}
+
+fn forget_running(app: &AppHandle, id: &str) -> bool {
+    app.try_state::<Running>().is_none_or(|running| {
+        let mut map = running.0.lock().unwrap();
+        map.remove(id);
+        map.is_empty()
+    })
+}
+
 pub async fn run(app: AppHandle, inst: Instance, acc: Account, quick: Option<QuickPlay>, close_leftovers: bool, mut kill_rx: oneshot::Receiver<()>) {
     let id = inst.id.clone();
     crash::forget(&id);
@@ -398,15 +471,25 @@ pub async fn run(app: AppHandle, inst: Instance, acc: Account, quick: Option<Qui
         inst.loader_version.as_deref().unwrap_or("")
     ));
     let wrapped = !inst.effective_launch().wrapper_command().is_empty();
-    match start(&app, &inst, &acc, quick.as_ref(), close_leftovers).await {
+    let guard = match protect(&app, &id).await {
+        Ok(g) => g,
+        Err(e) => {
+            diag::log(format!("Launch of {id} stopped: {e}"));
+            emit_error(&app, &id, e.to_string());
+            forget_running(&app, &id);
+            return;
+        }
+    };
+    match start(&app, &inst, &acc, quick.as_ref(), close_leftovers, guard.relay.as_ref()).await {
         Err(e) => {
             diag::log(format!("Launch of {id} failed: {e}"));
-            emit_state(&app, &id, "error", None, 0, 0, Some(e.to_string()), None)
+            emit_error(&app, &id, e.to_string());
+            guard.release().await;
         }
         Ok((mut child, secret, offline, training)) => {
             diag::log(format!("{id} started (pid {})", child.id().map_or("?".into(), |p| p.to_string())));
             let notice = offline.then(|| "Playing offline: singleplayer works, online servers will be back when you reconnect".to_string());
-            emit_state(&app, &id, "running", None, 0, 0, notice, None);
+            emit(&app, StateEvent { instance_id: &id, state: "running", message: notice, ..Default::default() });
             let prefs = settings::load();
             let console = prefs.live_console;
             if console {
@@ -455,6 +538,7 @@ pub async fn run(app: AppHandle, inst: Instance, acc: Account, quick: Option<Qui
             if let Some(hold) = boost {
                 power::release(hold).await;
             }
+            guard.release().await;
             if minimized {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.unminimize();
@@ -468,7 +552,7 @@ pub async fn run(app: AppHandle, inst: Instance, acc: Account, quick: Option<Qui
                 (false, Some(c)) => format!("{id} exited with code {c} after {}s", started.elapsed().as_secs()),
                 (false, None) => format!("{id} ended without an exit code after {}s", started.elapsed().as_secs()),
             });
-            emit_state(&app, &id, "exited", None, 0, 0, None, code);
+            emit(&app, StateEvent { instance_id: &id, state: "exited", code, ..Default::default() });
             if let Some(t) = training {
                 let id = id.clone();
                 let _ = tokio::task::spawn_blocking(move || t.finish(&id)).await;
@@ -489,8 +573,9 @@ pub async fn run(app: AppHandle, inst: Instance, acc: Account, quick: Option<Qui
             }
         }
     }
-    if let Some(running) = app.try_state::<Running>() {
-        running.0.lock().unwrap().remove(&id);
+    if forget_running(&app, &id) && crate::quit_pending() {
+        diag::log("Last game closed after the window was closed, quitting");
+        app.exit(0);
     }
 }
 
@@ -515,7 +600,7 @@ pub(crate) mod tests {
         let last = std::sync::Mutex::new(String::new());
         let progress = |stage: &str, d: u32, t: u32| {
             let line = format!("{stage} {d}/{t}");
-            if d == t || d % 500 == 0 {
+            if d == t || d.is_multiple_of(500) {
                 let mut l = last.lock().unwrap();
                 if *l != line {
                     eprintln!("{line}");

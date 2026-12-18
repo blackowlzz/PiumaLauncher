@@ -84,16 +84,19 @@ fn loader_tags(loader: Loader) -> &'static [&'static str] {
     }
 }
 
-pub async fn search(
-    client: &reqwest::Client,
-    query: &str,
-    project_type: &str,
-    mc_version: Option<&str>,
-    loaders: &[String],
-    categories: &[String],
-    sort: &str,
-    offset: u32,
-) -> Result<SearchResult> {
+#[derive(Clone, Copy)]
+pub struct Search<'a> {
+    pub query: &'a str,
+    pub project_type: &'a str,
+    pub mc_version: Option<&'a str>,
+    pub loaders: &'a [String],
+    pub categories: &'a [String],
+    pub sort: &'a str,
+    pub offset: u32,
+}
+
+pub async fn search(client: &reqwest::Client, search: Search<'_>) -> Result<SearchResult> {
+    let Search { query, project_type, mc_version, loaders, categories, sort, offset } = search;
     if !matches!(project_type, "modpack" | "mod" | "resourcepack" | "shader") {
         return Err(Error::msg("invalid project type"));
     }
@@ -388,7 +391,7 @@ pub fn list_content(instance_id: &str, kind: Content) -> Result<Vec<ModFile>> {
             })
         })
         .collect();
-    out.sort_by(|a, b| a.file_name.to_lowercase().cmp(&b.file_name.to_lowercase()));
+    out.sort_by_cached_key(|c| c.file_name.to_lowercase());
     Ok(out)
 }
 
@@ -531,7 +534,9 @@ pub async fn tags(client: &reqwest::Client, project_type: &str) -> Result<Tags> 
     Ok(Tags { categories, loaders })
 }
 
-static HASH_CACHE: std::sync::Mutex<Option<HashMap<(PathBuf, u64, u64), String>>> = std::sync::Mutex::new(None);
+type HashKey = (PathBuf, u64, u64);
+
+static HASH_CACHE: std::sync::Mutex<Option<HashMap<HashKey, String>>> = std::sync::Mutex::new(None);
 
 pub(crate) fn sha1_of(path: &Path) -> Result<String> {
     use sha1::{Digest, Sha1};
@@ -1563,7 +1568,7 @@ mod tests {
     #[test]
     fn tags_group_by_header_then_number() {
         let t = |name: &str, header: &str| Tag { name: name.into(), header: header.into(), icon: String::new() };
-        let mut v = vec![t("128x", "resolutions"), t("zebra", "features"), t("16x", "resolutions"), t("adventure", "categories"), t("8x-", "resolutions")];
+        let mut v = [t("128x", "resolutions"), t("zebra", "features"), t("16x", "resolutions"), t("adventure", "categories"), t("8x-", "resolutions")];
         v.sort_by_key(tag_order);
         let names: Vec<&str> = v.iter().map(|x| x.name.as_str()).collect();
         assert_eq!(names, ["adventure", "zebra", "8x-", "16x", "128x"]);
@@ -1842,13 +1847,15 @@ mod tests {
     #[ignore]
     async fn modrinth_e2e() {
         let client = net::client();
-        let found = search(&client, "fabulously optimized", "modpack", None, &[], &[], "relevance", 0).await.unwrap();
+        let found = search(&client, Search { query: "fabulously optimized", project_type: "modpack", mc_version: None, loaders: &[], categories: &[], sort: "relevance", offset: 0 })
+            .await
+            .unwrap();
         assert!(found.total > 0);
         let pack = found.hits.iter().find(|h| h.slug == "fabulously-optimized").expect("modpack atteso");
         eprintln!("trovato: {} ({} download)", pack.title, pack.downloads);
 
         let progress = |s: &str, d: u32, t: u32| {
-            if t == 0 || d == t || d % 20 == 0 {
+            if t == 0 || d == t || d.is_multiple_of(20) {
                 eprintln!("{s} {d}/{t}");
             }
         };

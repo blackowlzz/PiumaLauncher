@@ -139,7 +139,7 @@ pub async fn detect() -> Vec<JavaInstall> {
         .flatten()
         .filter(|j| seen.insert(j.path.clone()))
         .collect();
-    found.sort_by(|a, b| b.major.cmp(&a.major));
+    found.sort_by_key(|j| std::cmp::Reverse(j.major));
     found
 }
 

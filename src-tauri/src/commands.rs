@@ -389,7 +389,8 @@ pub async fn modrinth_search(
     sort: String,
     offset: u32,
 ) -> Result<SearchResult> {
-    modrinth::search(&net::client(), &query, &project_type, mc_version.as_deref(), &loaders, &categories, &sort, offset).await
+    let search = modrinth::Search { query: &query, project_type: &project_type, mc_version: mc_version.as_deref(), loaders: &loaders, categories: &categories, sort: &sort, offset };
+    modrinth::search(&net::client(), search).await
 }
 
 #[tauri::command]
@@ -478,6 +479,39 @@ pub fn gpu_info() -> Option<crate::gpu::Dedicated> {
 #[tauri::command(async)]
 pub fn power_info() -> Option<crate::power::PowerInfo> {
     crate::power::info()
+}
+
+#[tauri::command]
+pub async fn warp_status() -> crate::warp::WarpStatus {
+    crate::warp::status().await
+}
+
+#[tauri::command]
+pub fn get_proxy() -> crate::proxy::ProxyConfig {
+    crate::proxy::load()
+}
+
+#[tauri::command]
+pub fn save_proxy(config: crate::proxy::ProxyConfig) -> Result<crate::proxy::ProxyConfig> {
+    crate::proxy::save(config)
+}
+
+#[tauri::command]
+pub async fn test_proxy(config: crate::proxy::ProxyConfig) -> Result<String> {
+    crate::proxy::exit_ip(&config).await
+}
+
+#[tauri::command]
+pub async fn uninstall_warp() -> Result<()> {
+    crate::warpsetup::uninstall().await
+}
+
+#[tauri::command]
+pub async fn install_warp(app: tauri::AppHandle, third_party: Option<bool>) -> Result<()> {
+    let report = |stage: &str, done: u64, total: u64| {
+        let _ = app.emit("warp-install", serde_json::json!({ "stage": stage, "done": done, "total": total }));
+    };
+    crate::warpsetup::install(&report, third_party.unwrap_or(false)).await
 }
 
 #[tauri::command]

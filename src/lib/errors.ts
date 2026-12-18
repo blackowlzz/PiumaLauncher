@@ -18,6 +18,9 @@ const TEMPLATES = [
   "Couldn't open the folder ({opener}): {error}",
   "Couldn't open the link ({opener}): {error}",
   "Temurin {major} isn't available for this system",
+  "Couldn't install Cloudflare WARP: {error}",
+  "Couldn't uninstall Cloudflare WARP: {error}",
+  "Couldn't prepare the proxy for this version: {error}",
 ]
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

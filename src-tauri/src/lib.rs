@@ -23,6 +23,7 @@ mod minecraft;
 mod modrinth;
 mod nbt;
 mod net;
+mod nettypatch;
 mod news;
 mod optimizer;
 mod options_sync;
@@ -31,6 +32,7 @@ mod paths;
 mod power;
 mod presence;
 mod procs;
+mod proxy;
 mod runtime;
 mod servers;
 mod settings;
@@ -45,8 +47,11 @@ mod stats;
 mod storage;
 mod thumb;
 mod update;
+mod warp;
+mod warpsetup;
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use tauri::Manager;
@@ -54,6 +59,16 @@ use tokio::sync::oneshot;
 
 #[derive(Default)]
 pub struct Running(pub Mutex<HashMap<String, oneshot::Sender<()>>>);
+
+static QUIT_WHEN_DONE: AtomicBool = AtomicBool::new(false);
+
+fn hides_ip() -> bool {
+    warp::protecting() || proxy::active()
+}
+
+pub(crate) fn quit_pending() -> bool {
+    QUIT_WHEN_DONE.load(Ordering::SeqCst)
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -98,7 +113,23 @@ pub fn run() {
             diag::started();
             presence::launcher();
             cli::serve(app.handle().clone(), request);
+            tauri::async_runtime::spawn(warp::cleanup_after_crash());
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
+            match event {
+                tauri::WindowEvent::CloseRequested { api, .. } if hides_ip() => {
+                    api.prevent_close();
+                    let _ = window.hide();
+                    QUIT_WHEN_DONE.store(true, Ordering::SeqCst);
+                    diag::log("Window closed while a game hides its IP: staying in the background until the game closes");
+                }
+                tauri::WindowEvent::Focused(true) => QUIT_WHEN_DONE.store(false, Ordering::SeqCst),
+                _ => {}
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::list_mc_versions,
@@ -132,6 +163,12 @@ pub fn run() {
             commands::modpack_diff,
             commands::gpu_info,
             commands::power_info,
+            commands::warp_status,
+            commands::install_warp,
+            commands::uninstall_warp,
+            commands::get_proxy,
+            commands::save_proxy,
+            commands::test_proxy,
             commands::startup_report,
             commands::all_worlds,
             commands::transfer_world,
@@ -207,6 +244,11 @@ pub fn run() {
             commands::delete_backup,
             commands::open_backups,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while starting PiumaLauncher");
+        .build(tauri::generate_context!())
+        .expect("error while starting PiumaLauncher")
+        .run(|_, event| {
+            if let tauri::RunEvent::Exit = event {
+                warp::on_exit();
+            }
+        });
 }

@@ -62,7 +62,7 @@ fn of_world(instance_id: &str, world: &str) -> Vec<Backup> {
         .flatten()
         .filter_map(|e| parse(world, &e.path()))
         .collect();
-    out.sort_by(|a, b| b.created_ms.cmp(&a.created_ms));
+    out.sort_by_key(|b| std::cmp::Reverse(b.created_ms));
     out
 }
 
@@ -75,7 +75,7 @@ pub fn list(instance_id: &str) -> Result<Vec<Backup>> {
         .filter(|e| e.path().is_dir())
         .flat_map(|e| of_world(instance_id, &e.file_name().to_string_lossy()))
         .collect();
-    out.sort_by(|a, b| b.created_ms.cmp(&a.created_ms));
+    out.sort_by_key(|b| std::cmp::Reverse(b.created_ms));
     Ok(out)
 }
 

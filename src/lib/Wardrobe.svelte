@@ -163,8 +163,8 @@
   </div>
 {/if}
 
-{#if premium.length === 0}
-{:else if loading}
+{#if premium.length > 0}
+{#if loading}
   <p class="muted">{t('Loading…')}</p>
 {:else if !data}
   <p class="muted">{t('Could not load the skin and cape of this account.')}</p>
@@ -222,6 +222,7 @@
       </section>
     </div>
   </div>
+{/if}
 {/if}
 
 <style>

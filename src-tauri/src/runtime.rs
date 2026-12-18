@@ -594,7 +594,7 @@ mod tests {
     async fn runtime_download() {
         let client = net::client();
         let progress = |s: &str, d: u32, t: u32| {
-            if d % 25 == 0 {
+            if d.is_multiple_of(25) {
                 eprintln!("{s} {d}/{t}");
             }
         };

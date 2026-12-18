@@ -144,7 +144,7 @@ fn maven_versions(xml: &str, art: &Artifact) -> Vec<String> {
         .filter(|v| v.starts_with(art.prefix.as_str()) && v.len() > art.prefix.len())
         .map(|v| if art.full { v[art.prefix.len()..].to_string() } else { v.to_string() })
         .collect();
-    out.sort_by(|a, b| numbers(b).cmp(&numbers(a)));
+    out.sort_by_cached_key(|v| std::cmp::Reverse(numbers(v)));
     let (stable, other): (Vec<_>, Vec<_>) = out
         .into_iter()
         .partition(|v| !["alpha", "beta", "rc", "pre", "snapshot"].iter().any(|t| v.to_lowercase().contains(t)));

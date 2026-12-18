@@ -100,10 +100,10 @@ fn targets(scope: &str) -> Result<Vec<PathBuf>> {
     let root = paths::root();
     Ok(match scope {
         "accounts" => vec![paths::accounts_file(), paths::microsoft_file()],
-        "settings" => vec![root.join("settings.json")],
+        "settings" => vec![root.join("settings.json"), root.join("proxy.json")],
         "stats" => vec![root.join("sessions.json")],
         "instances" => vec![paths::instances(), root.join("natives"), paths::backups()],
-        "gamefiles" => vec![paths::versions(), paths::libraries(), paths::assets(), root.join("natives"), paths::manifest_cache(), root.join("tmp")],
+        "gamefiles" => vec![paths::versions(), paths::libraries(), paths::assets(), root.join("natives"), paths::manifest_cache(), root.join("tmp"), root.join("proxy-netty")],
         "runtimes" => vec![paths::runtimes()],
         "skins" => vec![root.join("skins")],
         "all" => vec![root],

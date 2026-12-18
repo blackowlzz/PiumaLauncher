@@ -1,5 +1,5 @@
 <script lang="ts">
-  type NavIconName = 'home' | 'play' | 'grid' | 'compass' | 'user' | 'shirt' | 'chart' | 'bolt' | 'settings' | 'stack' | 'puzzle' | 'palette' | 'sun' | 'clock' | 'sync' | 'cup' | 'shield' | 'folder' | 'wrench' | 'trash' | 'sparkle' | 'gpu' | 'rocket' | 'memory' | 'window' | 'feather'
+  type NavIconName = 'home' | 'play' | 'grid' | 'compass' | 'user' | 'shirt' | 'chart' | 'bolt' | 'settings' | 'stack' | 'puzzle' | 'palette' | 'sun' | 'clock' | 'sync' | 'cup' | 'shield' | 'folder' | 'wrench' | 'trash' | 'sparkle' | 'gpu' | 'rocket' | 'memory' | 'window' | 'feather' | 'lock' | 'cloud' | 'route'
   let { name, active = false, dot = false, bare = false, size = 18 }: { name: NavIconName; active?: boolean; dot?: boolean; bare?: boolean; size?: number } = $props()
 </script>
 
@@ -41,6 +41,12 @@
       <path fill-rule="evenodd" d="M4 10.5A1.5 1.5 0 0 1 5.5 9h10a1.5 1.5 0 0 1 1.5 1.5v.5h1a3 3 0 0 1 0 6h-1.4a6 6 0 0 1-5.6 4h-1a6 6 0 0 1-6-6zM17 13v2h1a1 1 0 0 0 0-2z" /><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M8 2.8c-.9 1-.9 2.2 0 3.2M11.5 2.8c-.9 1-.9 2.2 0 3.2" />
     {:else if name === 'shield'}
       <path fill-rule="evenodd" d="M11.3 2.3a2 2 0 0 1 1.4 0l6.5 2.4c.8.3 1.3 1 1.3 1.9v4.9c0 4.6-3.1 8.5-7.6 10.1a2.6 2.6 0 0 1-1.8 0C6.6 20 3.5 16.1 3.5 11.5V6.6c0-.9.5-1.6 1.3-1.9zM12 8a2 2 0 0 0-1 3.7V14a1 1 0 0 0 2 0v-2.3A2 2 0 0 0 12 8z" />
+    {:else if name === 'cloud'}
+      <path d="M7.2 19.5a5 5 0 0 1-.7-9.95 6.5 6.5 0 0 1 12.45 1.2 4.4 4.4 0 0 1-.6 8.75z" />
+    {:else if name === 'route'}
+      <circle cx="6" cy="6" r="3" /><circle cx="18" cy="18" r="3" /><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M9.5 6h5a3.5 3.5 0 0 1 0 7h-5a3.5 3.5 0 0 0 0 7h5" />
+    {:else if name === 'lock'}
+      <path fill-rule="evenodd" d="M7 9V7.5a5 5 0 0 1 10 0V9h.5A2.5 2.5 0 0 1 20 11.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5v-7A2.5 2.5 0 0 1 6.5 9zm2.4 0h5.2V7.5a2.6 2.6 0 0 0-5.2 0zM12 13a1.6 1.6 0 0 0-1 2.85V17a1 1 0 0 0 2 0v-1.15A1.6 1.6 0 0 0 12 13z" />
     {:else if name === 'folder'}
       <path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h3.6c.6 0 1.2.3 1.6.7L12 6h6.5A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z" />
     {:else if name === 'wrench'}

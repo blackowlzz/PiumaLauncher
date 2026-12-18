@@ -403,6 +403,21 @@ export async function mock(cmd: string, args: Record<string, unknown>): Promise<
       return { name: 'NVIDIA' }
     case 'power_info':
       return { active: 'power-saver' }
+    case 'warp_status':
+      return { installed: false, protected: false, installing: false, source: { kind: 'distro', repo: 'cachyos' } }
+    case 'get_proxy':
+      return { enabled: false, kind: 'socks5', host: '', port: 1080, username: '', password: '' }
+    case 'save_proxy':
+      return args.config
+    case 'test_proxy':
+      await new Promise((r) => setTimeout(r, 800))
+      return '203.0.113.9'
+    case 'uninstall_warp':
+      await new Promise((r) => setTimeout(r, 1500))
+      return null
+    case 'install_warp':
+      await new Promise((r) => setTimeout(r, 2000))
+      return null
     case 'modpack_updates':
       return Object.fromEntries(instances.filter((i) => i.pack && i.pack.versionId !== 'new').map((i) => [i.id, { versionId: 'new', versionNumber: '14.1.1', mcVersion: i.mcVersion }]))
     case 'update_modpack': {

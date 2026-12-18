@@ -179,7 +179,7 @@ pub fn list() -> Vec<Instance> {
         .filter_map(|e| std::fs::read_to_string(e.path().join("instance.json")).ok())
         .filter_map(|t| serde_json::from_str(&t).ok())
         .collect();
-    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    out.sort_by_cached_key(|i| i.name.to_lowercase());
     out
 }
 

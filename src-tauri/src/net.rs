@@ -133,7 +133,7 @@ pub type ByteProgress<'a> = &'a (dyn Fn(u64, Option<u64>) + Sync);
 
 fn already_valid(job: &Job) -> bool {
     match std::fs::metadata(&job.path) {
-        Ok(m) if m.is_file() => job.size.map_or(true, |s| s == m.len()),
+        Ok(m) if m.is_file() => job.size.is_none_or(|s| s == m.len()),
         _ => false,
     }
 }
@@ -241,33 +241,33 @@ mod tests {
     #[tokio::test]
     async fn cancelling_stops_only_the_running_job() {
         assert!(!cancelled());
-        let first = cancellable("a", async {
+        let first = cancellable("stops-only", async {
             assert!(check_cancelled().is_ok());
-            assert!(cancel("a"));
+            assert!(cancel("stops-only"));
             check_cancelled()
         })
         .await;
         assert_eq!(first.unwrap_err().to_string(), CANCELLED);
         assert!(!cancelled());
-        assert!(!cancel("a"));
-        assert!(cancellable("a", async { check_cancelled() }).await.is_ok());
+        assert!(!cancel("stops-only"));
+        assert!(cancellable("stops-only", async { check_cancelled() }).await.is_ok());
     }
 
     #[tokio::test]
     async fn cancelling_one_job_leaves_the_others_running() {
         let (tx, rx) = tokio::sync::oneshot::channel::<()>();
-        let other = cancellable("b", async move {
+        let other = cancellable("leaves-other", async move {
             rx.await.unwrap();
             check_cancelled()
         });
-        let first = cancellable("a", async move {
-            assert!(cancel("a"));
+        let first = cancellable("leaves-first", async move {
+            assert!(cancel("leaves-first"));
             tx.send(()).unwrap();
             check_cancelled()
         });
         let (first, other) = tokio::join!(first, other);
         assert_eq!(first.unwrap_err().to_string(), CANCELLED);
         assert!(other.is_ok());
-        assert!(!cancel("b"));
+        assert!(!cancel("leaves-other"));
     }
 }

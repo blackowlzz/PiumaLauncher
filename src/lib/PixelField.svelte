@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
 
   let { level }: { level: number } = $props()
 
@@ -9,7 +9,7 @@
   let canvas: HTMLCanvasElement
   let width = 0
   let height = 0
-  let live = level
+  let live = untrack(() => level)
   let prev = 0
   let sized = ''
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
 
   let { value, min, max, step, label, oninput, onchange }: {
     value: number
@@ -19,7 +19,7 @@
   let host: HTMLDivElement
   let canvas: HTMLCanvasElement
   let width = 0
-  let live = ratio
+  let live = untrack(() => ratio)
   let prev = 0
   let sized = ''
 

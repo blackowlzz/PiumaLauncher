@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { api, uiScales, type StorageInfo } from './api'
-  import { LANGUAGES, i18n, setLanguage, t } from './i18n.svelte'
+  import { listen } from '@tauri-apps/api/event'
+  import { api, uiScales, type ProxyConfig, type StorageInfo, type WarpStatus } from './api'
+  import { LANGUAGES, i18n, setLanguage, stageText, t } from './i18n.svelte'
   import Select from './Select.svelte'
   import { formatBytes, formatDuration } from './meta'
   import { app, askConfirm, notify, reloadRuntimes, saveSettings } from './store.svelte'
@@ -77,7 +78,7 @@
     { key: 'runtimes', label: () => t('Downloaded Java') },
     { key: 'skins', label: () => t('Skin cache') },
   ]
-  type Section = 'general' | 'themes' | 'playtime' | 'sync' | 'java' | 'privacy' | 'storage' | 'help' | 'reset'
+  type Section = 'general' | 'themes' | 'playtime' | 'sync' | 'java' | 'privacy' | 'security' | 'warp' | 'proxy' | 'storage' | 'help' | 'reset'
   let open = $state<Section | null>((app.section as Section | null) ?? null)
   app.section = null
 
@@ -98,16 +99,174 @@
     { id: 'sync', icon: 'sync', title: t('Synced game settings'), sub: [t('Share settings between instances'), t('Controls'), t('Audio'), t('Video')].join(' · ') },
     { id: 'java', icon: 'cup', title: t('Java'), sub: app.runtimes.filter((r) => r.installed).map((r) => `${r.label} ${r.major}`).join(' · ') || t('No Java downloaded yet.') },
     { id: 'privacy', icon: 'shield', title: t('Privacy'), sub: [t('Discord Rich Presence'), t('Look up skins on Mojang')].join(' · ') },
+    { id: 'security', icon: 'lock', title: t('Security'), sub: ['Cloudflare WARP', t('Custom proxy')].join(' · ') },
     { id: 'storage', icon: 'folder', title: t('Storage'), sub: storage ? `${t('Total')}: ${formatBytes(total)} · ${t('Data folder')}` : t('Data folder') },
     { id: 'help', icon: 'wrench', title: t('Troubleshooting'), sub: [t('Copy diagnostics'), t('Launcher log'), t('Live console')].join(' · ') },
     { id: 'reset', icon: 'trash', title: t('Reset launcher'), sub: t('Delete launcher data. After a restart, the launcher starts as if it were new.'), danger: true },
   ])
-  const current = $derived(cards.find((c) => c.id === open) ?? null)
+  let proxyForm = $state<ProxyConfig>({ enabled: false, kind: 'socks5', host: '', port: 1080, username: '', password: '' })
+  const securityCards = $derived<(SectionCard & { id: Section })[]>([
+    { id: 'warp', icon: 'cloud', title: 'Cloudflare WARP', sub: t('Free. Piuma installs and manages it for you, and it turns on only while you play.'), tag: app.settings.hideIp ? t('On') : undefined },
+    { id: 'proxy', icon: 'route', title: t('Custom proxy'), sub: proxyForm.enabled && proxyForm.host ? `${proxyForm.kind.toUpperCase()} · ${proxyForm.host}:${proxyForm.port}` : t('Use your own SOCKS5, SOCKS4 or HTTP proxy.'), tag: proxyForm.enabled ? t('On') : undefined },
+  ])
+  const nested: Partial<Record<Section, Section>> = { warp: 'security', proxy: 'security' }
+  const current = $derived(cards.find((c) => c.id === open) ?? securityCards.find((c) => c.id === open) ?? null)
+  const parent = $derived(open ? (nested[open] ?? null) : null)
+  const parentTitle = $derived(parent ? (cards.find((c) => c.id === parent)?.title ?? t('Settings')) : t('Settings'))
+
+  let proxyTest = $state<{ ok: boolean; text: string } | null>(null)
+  let proxyTesting = $state(false)
+  const loadProxy = async () => {
+    const c = await api.getProxy().catch(() => null)
+    if (!c) return
+    proxyForm = { ...c }
+  }
+  onMount(loadProxy)
+  $effect(() => {
+    if (open === 'proxy' || open === 'security') loadProxy()
+  })
+
+  async function saveProxy(enabled = proxyForm.enabled) {
+    try {
+      const c = await api.saveProxy({ ...proxyForm, port: Number(proxyForm.port) || 0, enabled })
+      proxyForm = { ...c }
+      if (c.enabled) app.settings.hideIp = false
+      return true
+    } catch (e) {
+      notify(e)
+      return false
+    }
+  }
+
+  async function testProxy() {
+    proxyTesting = true
+    proxyTest = null
+    try {
+      const ip = await api.testProxy({ ...proxyForm, port: Number(proxyForm.port) || 0 })
+      proxyTest = { ok: true, text: t('Servers see {ip}.', { ip }) }
+    } catch (e) {
+      proxyTest = { ok: false, text: t(String(e)) }
+    } finally {
+      proxyTesting = false
+    }
+  }
+
+  async function toggleProxy(e: Event & { currentTarget: HTMLInputElement }) {
+    const on = e.currentTarget.checked
+    e.currentTarget.checked = proxyForm.enabled
+    if ((await saveProxy(on)) && on) testProxy()
+  }
   const gridCards = $derived.by(() => {
     const list = cards.filter((c) => c.id !== 'reset')
     const r = list.length % 3
     return list.map((c, i) => (i === list.length - 1 && r ? { ...c, span: (r === 1 ? 3 : 2) as 2 | 3 } : c))
   })
+
+  const UNSUPPORTED = "Piuma can't install Cloudflare WARP on this system by itself. Download it from the Cloudflare website"
+  let warp = $state<WarpStatus | null>(null)
+  let warpStep = $state<{ stage: string; done: number; total: number } | null>(null)
+  const THIRD_PARTY = "Cloudflare doesn't publish WARP for this system. There is a package by an independent maintainer: open Settings > Security to review it before installing"
+  const AUR_PAGE = 'https://aur.archlinux.org/packages/cloudflare-warp-bin'
+  let warpManual = $state(false)
+  let askThirdParty = $state(false)
+  const IP_CHANGE = 'When WARP turns on or off your IP changes, so Discord calls and other connections may drop for a few seconds.'
+  const warpSource = $derived(warp?.installed ? null : (warp?.source ?? null))
+  const manualOnly = $derived(warpManual || warpSource?.kind === 'unsupported')
+  function startWarpInstall() {
+    if (warpSource?.kind === 'thirdParty') askThirdParty = true
+    else if (!manualOnly) installWarp()
+  }
+  const loadWarp = async () => (warp = await api.warpStatus().catch(() => null))
+  onMount(() => {
+    const off = listen<{ stage: string; done: number; total: number }>('warp-install', (e) => (warpStep = e.payload))
+    return () => void off.then((f) => f())
+  })
+  let uninstalling = $state(false)
+  const warpStepText = $derived(
+    warpStep ? `${stageText(warpStep.stage)}${warpStep.total > 0 ? ` · ${Math.floor((warpStep.done / warpStep.total) * 100)}%` : '…'}` : t('Installing…'),
+  )
+  const warpBusy = $derived(!!warpStep || !!warp?.installing || uninstalling)
+  const warpState = $derived.by(() => {
+    if (warpBusy) return 'busy'
+    if (!warp) return 'loading'
+    if (!warp.installed) return manualOnly ? 'manual' : 'missing'
+    if (warp.protected) return 'active'
+    return app.settings.hideIp ? 'ready' : 'idle'
+  })
+  const warpLabel = $derived(
+    ({ busy: uninstalling ? t('Uninstalling…') : t('Installing…'), loading: '', manual: t('Not installed'), missing: t('Not installed'), active: t('Active'), ready: t('Ready'), idle: t('Installed') })[warpState],
+  )
+  const warpDetail = $derived(
+    ({
+      busy: uninstalling ? '' : warpStepText,
+      loading: '…',
+      manual: t(UNSUPPORTED),
+      missing: t('Piuma installs it for you, for free. Your system asks for permission once.'),
+      active: t('Servers see a Cloudflare address, not yours.'),
+      ready: t('It turns on by itself when you start the game and off when you close it.'),
+      idle: t('Not in use. Turn on Hide my IP to use it.'),
+    })[warpState],
+  )
+  const gameStates = $derived(Object.values(app.games).map((g) => g.state).join())
+  $effect(() => {
+    void gameStates
+    if (open === 'security') loadWarp()
+  })
+
+  async function uninstallWarp() {
+    const ok = await askConfirm(t('Uninstall Cloudflare WARP from this computer? Hide my IP gets turned off, and other apps that use WARP stop working too.'), t('Uninstall'))
+    if (!ok) return
+    uninstalling = true
+    try {
+      await api.uninstallWarp()
+      app.settings.hideIp = false
+      saveSettings()
+      notify(t('Cloudflare WARP uninstalled'))
+    } catch (e) {
+      notify(e)
+    } finally {
+      uninstalling = false
+      await loadWarp()
+    }
+  }
+
+  async function installWarp(thirdParty = false) {
+    askThirdParty = false
+    warpStep = { stage: 'Downloading Cloudflare WARP', done: 0, total: 0 }
+    try {
+      await api.installWarp(thirdParty)
+    } catch (e) {
+      if (String(e).includes(THIRD_PARTY)) askThirdParty = true
+      else {
+        if (String(e).includes(UNSUPPORTED)) warpManual = true
+        notify(e)
+      }
+    } finally {
+      warpStep = null
+      await loadWarp()
+    }
+  }
+
+  async function toggleHideIp(e: Event & { currentTarget: HTMLInputElement }) {
+    const box = e.currentTarget
+    if (!box.checked) {
+      app.settings.hideIp = false
+      saveSettings()
+      return
+    }
+    box.checked = false
+    const ok = await askConfirm(
+      `${t('Hide my IP uses Cloudflare WARP, a free service by Cloudflare. By turning it on you accept the Cloudflare WARP terms of service and privacy policy.')} ${t(IP_CHANGE)}`,
+      t('Accept'),
+      false,
+    )
+    if (!ok) return
+    app.settings.hideIp = true
+    saveSettings()
+    if (proxyForm.enabled) proxyForm.enabled = false
+    if (!warp) await loadWarp()
+    if (warp && !warp.installed && !warpBusy) startWarpInstall()
+  }
 
   let showReset = $state(false)
   let resetting = $state(false)
@@ -127,7 +286,7 @@
   }
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && !resetting && (showReset = false)} />
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape') { if (!resetting) showReset = false; askThirdParty = false } }} />
 
 {#if current === null}
   <header class="head">
@@ -142,7 +301,7 @@
     <button class="resetlink" onclick={() => show('reset')}>{t('Reset launcher')}</button>
   </footer>
 {:else}
-  <SectionHead title={current.title} back={t('Settings')} onback={() => show(null)} />
+  <SectionHead title={current.title} back={parentTitle} onback={() => show(parent)} />
 
 {#if open === 'themes'}
   <Themes />
@@ -302,6 +461,123 @@
   </section>
   {/if}
 
+  {#if open === 'security'}
+  <div class="pair">
+    <SectionCards cards={securityCards} onselect={(id) => show(id as Section)} />
+  </div>
+  {/if}
+
+  {#if open === 'proxy'}
+  <section class="group">
+    <div class="item">
+      <div class="txt">
+        <div class="n">{t('Use my proxy while playing')}</div>
+        <div class="d">{t("Only the game goes through your proxy. Servers see the proxy's address instead of yours.")}</div>
+        {#if app.settings.hideIp && !proxyForm.enabled}<div class="d note">{t('Turns off Cloudflare WARP.')}</div>{/if}
+      </div>
+      <label class="switch">
+        <input type="checkbox" checked={proxyForm.enabled} onchange={toggleProxy} aria-label={t('Use my proxy while playing')} />
+        <span class="track"></span>
+      </label>
+    </div>
+
+    <div class="item">
+      <div class="txt"><div class="n">{t('Type')}</div></div>
+      <Select
+        bind:value={proxyForm.kind}
+        width="190px"
+        label={t('Type')}
+        onchange={() => saveProxy()}
+        options={[
+          { value: 'socks5', label: 'SOCKS5' },
+          { value: 'socks4', label: 'SOCKS4' },
+          { value: 'http', label: 'HTTP' },
+        ]}
+      />
+    </div>
+
+    <div class="item">
+      <div class="txt"><div class="n">{t('Server')}</div></div>
+      <div class="fields">
+        <input class="fhost" bind:value={proxyForm.host} onchange={() => saveProxy()} placeholder="proxy.example.net" aria-label={t('Address')} autocomplete="off" spellcheck="false" />
+        <span class="colon">:</span>
+        <input class="fport" type="number" min="1" max="65535" bind:value={proxyForm.port} onchange={() => saveProxy()} aria-label={t('Port')} />
+      </div>
+    </div>
+
+    <div class="item">
+      <div class="txt">
+        <div class="n">{t('Login')}</div>
+        <div class="d">{t('Only if your proxy asks for one.')}</div>
+      </div>
+      <div class="fields">
+        <input class="fcred" bind:value={proxyForm.username} onchange={() => saveProxy()} placeholder={t('Username')} aria-label={t('Username')} autocomplete="off" spellcheck="false" />
+        {#if proxyForm.kind !== 'socks4'}
+          <input class="fcred" type="password" bind:value={proxyForm.password} onchange={() => saveProxy()} placeholder={t('Password')} aria-label={t('Password')} autocomplete="new-password" />
+        {/if}
+      </div>
+    </div>
+
+    <div class="item">
+      <div class="txt">
+        <div class="n warpname">
+          {t('Connection')}
+          {#if proxyTest?.ok}<span class="state on"><span class="dot"></span>{t('Works')}</span>{/if}
+        </div>
+        <div class="d" class:bad={proxyTest && !proxyTest.ok}>{proxyTesting ? t('Testing…') : (proxyTest?.text ?? t('Not tested yet.'))}</div>
+      </div>
+      <button class="ghost" onclick={testProxy} disabled={proxyTesting || !proxyForm.host.trim()}>{t('Test')}</button>
+    </div>
+
+    <p class="foot">{t("The proxy runs only while you play. If it stops answering, the game disconnects instead of using your real IP. Local worlds, servers on your home network and voice chat don't go through it. Use a free public proxy only if you trust whoever runs it.")}</p>
+  </section>
+  {/if}
+
+  {#if open === 'warp'}
+  <section class="group">
+    <div class="item">
+      <div class="txt">
+        <div class="n">{t('Hide my IP while playing')}</div>
+        <div class="d">{t("Servers see a Cloudflare address instead of yours, so they can't find you or attack your connection.")}</div>
+        {#if proxyForm.enabled && !app.settings.hideIp}<div class="d note">{t('Turns off your custom proxy.')}</div>{/if}
+      </div>
+      <label class="switch">
+        <input type="checkbox" checked={app.settings.hideIp} onchange={toggleHideIp} aria-label={t('Hide my IP while playing')} />
+        <span class="track"></span>
+      </label>
+    </div>
+
+    <div class="item">
+      <div class="txt">
+        <div class="n warpname">
+          Cloudflare WARP
+          {#if warpState !== 'loading'}<span class="state" class:on={warpState === 'active'}><span class="dot"></span>{warpLabel}</span>{/if}
+        </div>
+        <div class="d">{warpDetail}</div>
+        {#if warpSource?.kind === 'distro' && warpState === 'missing'}
+          <div class="d note">{t('From the {repo} repository: packaged by your distribution, not by Cloudflare.', { repo: warpSource.repo })}</div>
+        {/if}
+      </div>
+      {#if warpState === 'busy'}
+        <button disabled>{uninstalling ? t('Uninstalling…') : t('Installing…')}</button>
+      {:else if warpState === 'manual'}
+        <button onclick={() => api.openUrl('https://one.one.one.one/').catch(notify)}>{t('Download')}</button>
+      {:else if warpState === 'missing'}
+        <button onclick={startWarpInstall}>{t('Install')}</button>
+      {:else if warp?.installed}
+        <button class="ghost" onclick={uninstallWarp}>{t('Uninstall')}</button>
+      {/if}
+    </div>
+
+    <p class="foot">
+      {t("While it's on, the whole computer goes through WARP, and the game doesn't start without it. Switching it on or off can drop Discord calls for a few seconds, and some servers block VPN addresses.")}
+      <button class="link" onclick={() => api.openUrl('https://www.cloudflare.com/application/terms/').catch(notify)}>{t('Cloudflare WARP terms')}</button>
+      ·
+      <button class="link" onclick={() => api.openUrl('https://www.cloudflare.com/application/privacypolicy/').catch(notify)}>{t('Cloudflare WARP privacy policy')}</button>
+    </p>
+  </section>
+  {/if}
+
   {#if open === 'storage'}
   <section class="group">
     <div class="item">
@@ -376,6 +652,20 @@
 {/if}
 {/if}
 
+{#if askThirdParty}
+  <div class="backdrop" role="presentation" onclick={() => (askThirdParty = false)}></div>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="aur-title">
+    <h1 id="aur-title">{t('Package by an independent maintainer')}</h1>
+    <p class="muted">{t("Cloudflare doesn't publish WARP for your system, and it isn't in your system's repositories. On the AUR there is cloudflare-warp-bin, made by an independent maintainer, not by Cloudflare or by Piuma. It repackages the official Cloudflare download, but it installs with administrator rights.")}</p>
+    <button class="ghost sel" onclick={() => api.openUrl(AUR_PAGE).catch(notify)}>{t('View the package')} ↗</button>
+    <p class="warn small">{t('Install it only if you trust it.')}</p>
+    <div class="row end">
+      <button class="ghost" onclick={() => (askThirdParty = false)}>{t('Cancel')}</button>
+      <button class="primary" onclick={() => installWarp(true)}>{t('Install')}</button>
+    </div>
+  </div>
+{/if}
+
 {#if showReset}
   <div class="backdrop" role="presentation" onclick={() => !resetting && (showReset = false)}></div>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="reset-title">
@@ -431,6 +721,24 @@
   .kind input { margin-top: 3px; }
   .opt { display: flex; flex-direction: row; align-items: center; gap: 12px; color: var(--text); font-size: 14px; }
   .sel { justify-self: start; padding-left: 0; }
+  .pair { max-width: 820px; }
+  .pair :global(.cards) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fields { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .fhost { width: 220px; }
+  .fport { width: 88px; }
+  .fcred { width: 150px; }
+  .colon { color: var(--faint); }
+  .d.bad { color: #e5484d; }
+  .foot { margin: 18px 0 0; max-width: 620px; font-size: 12.5px; line-height: 1.6; color: var(--faint); }
+  .foot .link { font-size: 12.5px; }
+  .note { margin-top: 6px; font-size: 12.5px; color: var(--faint); }
+  .warpname { display: flex; align-items: center; gap: 10px; }
+  .state { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 400; color: var(--muted); }
+  .state .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+  .state.on { color: var(--text); }
+  .state.on .dot { background: #3ecf6e; }
+  .link { padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 12.5px; }
+  .link:hover:not(:disabled) { background: transparent; color: var(--text); text-decoration: underline; }
   .warn { color: var(--text); background: var(--surface-2); border-radius: 12px; padding: 10px 14px; }
   .end { justify-content: flex-end; }
   @keyframes pop { from { opacity: 0; transform: translate(-50%, -48%) scale(0.97); } }

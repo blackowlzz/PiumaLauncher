@@ -175,6 +175,7 @@ async function listenToBackend() {
       if (ev.state === 'preparing') {
         app.stats[ev.instanceId] = []
       }
+      if (ev.state === 'preparing' && ev.message) notify(t(ev.message))
       if (ev.state === 'error') notify(ev.message ?? t('Launch failed'))
       if (ev.state === 'running' && ev.message) notify(t(ev.message))
       if (ev.state === 'running') runningSince[ev.instanceId] ??= Date.now()

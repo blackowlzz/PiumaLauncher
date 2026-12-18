@@ -37,6 +37,7 @@ pub struct Settings {
     pub break_reminder_minutes: u32,
     pub daily_limit_minutes: u32,
     pub hide_discord_card: bool,
+    pub hide_ip: bool,
 }
 
 impl Default for Settings {
@@ -70,6 +71,7 @@ impl Default for Settings {
             break_reminder_minutes: 0,
             daily_limit_minutes: 0,
             hide_discord_card: false,
+            hide_ip: false,
         }
     }
 }
@@ -120,6 +122,9 @@ impl Settings {
 
 pub fn save(settings: Settings) -> Result<()> {
     let s = settings.sanitized()?;
+    if s.hide_ip {
+        crate::proxy::disable();
+    }
     std::fs::create_dir_all(paths::root())?;
     std::fs::write(file(), serde_json::to_string_pretty(&s)?)?;
     Ok(())

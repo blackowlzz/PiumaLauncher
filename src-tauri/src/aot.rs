@@ -102,7 +102,7 @@ fn prune(dir: &Path) {
             caches.push((e.metadata().and_then(|m| m.modified()).unwrap_or(UNIX_EPOCH), p));
         }
     }
-    caches.sort_by(|a, b| b.0.cmp(&a.0));
+    caches.sort_by_key(|c| std::cmp::Reverse(c.0));
     for (_, p) in caches.into_iter().skip(KEEP) {
         let _ = std::fs::remove_file(p);
     }

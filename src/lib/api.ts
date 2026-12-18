@@ -355,6 +355,12 @@ export const api = {
   duplicateInstance: (instanceId: string, name?: string) => call<Instance>('duplicate_instance', { instanceId, name }),
   gpuInfo: () => call<{ name: string } | null>('gpu_info'),
   powerInfo: () => call<{ active: string } | null>('power_info'),
+  warpStatus: () => call<WarpStatus>('warp_status'),
+  installWarp: (thirdParty = false) => call<void>('install_warp', { thirdParty }),
+  uninstallWarp: () => call<void>('uninstall_warp'),
+  getProxy: () => call<ProxyConfig>('get_proxy'),
+  saveProxy: (config: ProxyConfig) => call<ProxyConfig>('save_proxy', { config }),
+  testProxy: (config: ProxyConfig) => call<string>('test_proxy', { config }),
   startupReport: (instanceId: string) => call<StartupReport>('startup_report', { instanceId }),
   allWorlds: () => call<WorldEntry[]>('all_worlds'),
   transferWorld: (fromInstance: string, folder: string, toInstance: string, removeSource: boolean) =>
@@ -613,6 +619,25 @@ export interface Settings {
   breakReminderMinutes: number
   dailyLimitMinutes: number
   hideDiscordCard: boolean
+  hideIp: boolean
+}
+
+export interface ProxyConfig {
+  enabled: boolean
+  kind: 'socks5' | 'socks4' | 'http'
+  host: string
+  port: number
+  username: string
+  password: string
+}
+
+export type WarpSource = { kind: 'official' } | { kind: 'distro'; repo: string } | { kind: 'thirdParty' } | { kind: 'unsupported' }
+
+export interface WarpStatus {
+  installed: boolean
+  protected: boolean
+  installing: boolean
+  source: WarpSource | null
 }
 
 export const defaultSettings = (): Settings => ({
@@ -644,6 +669,7 @@ export const defaultSettings = (): Settings => ({
   breakReminderMinutes: 0,
   dailyLimitMinutes: 0,
   hideDiscordCard: false,
+  hideIp: false,
 })
 
 export interface RuntimeEntry {
