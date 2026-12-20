@@ -59,24 +59,6 @@
   const order: Page[] = groups.flatMap((g) => g.map((x) => x.id)).slice(0, 9)
   const section = $derived(app.page === 'instance' ? 'library' : app.page)
 
-  let tabsEl = $state<HTMLElement>()
-  let ind = $state<{ x: number; y: number; w: number } | null>(null)
-  let glide = $state(false)
-  function place() {
-    const el = tabsEl?.querySelector<HTMLElement>('.tab.active')
-    ind = el ? { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth } : null
-  }
-  $effect(() => {
-    void section
-    tick().then(place)
-  })
-  $effect(() => {
-    if (!tabsEl) return
-    const ro = new ResizeObserver(place)
-    ro.observe(tabsEl)
-    return () => ro.disconnect()
-  })
-
   const q = new URLSearchParams(location.search).get('theme')
   const forced = q === 'light' || q === 'dark' ? q : null
   const scheme = matchMedia('(prefers-color-scheme: light)')
@@ -96,11 +78,6 @@
       localStorage.setItem('piuma-mode', app.settings.theme)
     } catch {}
   })
-
-  function hideDiscord() {
-    app.settings.hideDiscordCard = true
-    saveSettings()
-  }
 
   function toggleTheme() {
     if (isCustomized()) resetTheme()
@@ -245,7 +222,6 @@
     const onScheme = () => (systemDark = !scheme.matches)
     scheme.addEventListener('change', onScheme)
     addEventListener('resize', onResize)
-    requestAnimationFrame(() => (glide = true))
     init().then(maybeBench).then(handleCli).catch((e) => notify(t('Startup error: {error}', { error: e })))
     const stopFades = watchFades()
     return () => {
@@ -276,35 +252,26 @@
   <TitleBar />
   <div class="body">
   <nav aria-label={t('Sections')}>
-    <div class="tabs" bind:this={tabsEl}>
-      {#if ind}
-        <span class="ind" class:glide aria-hidden="true" style:width="{ind.w}px" style:transform="translate({ind.x}px, {ind.y}px)"></span>
-      {/if}
+    <div class="tabs">
       {#each groups as g}
         <div class="group">
           {#each g as tb}
             <button class="tab" class:active={section === tb.id} aria-current={section === tb.id ? 'page' : undefined} onclick={() => (app.page = tb.id)}>
-              <NavIcon name={tb.icon} active={section === tb.id} dot={tabDot(tb.id)} />{t(tb.label)}
+              <NavIcon name={tb.icon} active={section === tb.id} dot={tabDot(tb.id)} /><span class="lbl">{t(tb.label)}</span>
             </button>
           {/each}
         </div>
       {/each}
     </div>
     <div class="foot">
-      {#if !app.settings.hideDiscordCard}
-        <div class="community">
-          <div class="ch">
-            <span class="dc"><Icon name="discord" size={20} /></span>
-            <span class="ct">Discord</span>
-            <button class="ghost hide" onclick={hideDiscord} aria-label={t('Close')} title={t('Close')}><Icon name="x" size={14} /></button>
-          </div>
-          <span class="cs">{t('News, help and community')}</span>
-          <button class="primary join" onclick={() => api.openUrl('https://discord.gg/nNQHjEVYzF').catch(notify)}>{t('Join')}</button>
-        </div>
-      {/if}
+      <div class="row">
+        <button class="modebtn kofi" onclick={() => api.openUrl('https://ko-fi.com/blackowlzz').catch(notify)} aria-label="Ko-fi" title="Ko-fi"><Icon name="kofi" size={22} /></button>
+        <button class="modebtn" onclick={() => api.openUrl('https://discord.gg/nNQHjEVYzF').catch(notify)} aria-label="Discord" title="Discord"><span class="dc"><Icon name="discord" size={21} /></span></button>
+      </div>
+      <span class="sep" aria-hidden="true"></span>
       <div class="quickrow">
-        <button class="modebtn" onclick={toggleTheme} aria-pressed={dark} aria-label={t('Dark mode')} title={t('Dark mode')}><Icon name={dark ? 'moon' : 'sun'} size={17} /></button>
-        <div class="grow"><LanguageMenu /></div>
+        <button class="modebtn theme" class:light={!dark} onclick={toggleTheme} aria-pressed={dark} aria-label={t('Dark mode')} title={t('Dark mode')}><Icon name={dark ? 'moonfill' : 'sunfill'} size={20} /></button>
+        <LanguageMenu />
       </div>
     </div>
   </nav>
@@ -376,39 +343,38 @@
 <style>
   .shell { display: grid; grid-template-rows: auto 1fr; height: 100%; }
   .body { grid-template-rows: minmax(0, 1fr) auto; }
-  .body { display: grid; grid-template-columns: 216px minmax(0, 1fr); min-height: 0; }
+  .body { display: grid; grid-template-columns: 92px minmax(0, 1fr); min-height: 0; }
   nav { grid-row: 1; }
   .content { grid-row: 1; }
   .body > :global(.bar) { grid-column: 1 / -1; grid-row: 2; }
-  nav { display: flex; flex-direction: column; gap: 4px; padding: 16px 12px 14px; min-height: 0; overflow-y: auto; scrollbar-width: none; }
-  .tabs { position: relative; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+  nav { display: flex; flex-direction: column; gap: 4px; padding: 12px 6px; align-items: stretch; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+  .tabs { position: relative; display: flex; flex-direction: column; gap: 8px; flex: 1; width: 100%; }
   .group { display: flex; flex-direction: column; gap: 2px; }
-  .ind { position: absolute; left: 0; top: 0; height: 40px; border-radius: 14px; background: radial-gradient(130% 160% at 50% 50%, var(--surface) 50%, var(--surface-2) 100%); border: 1px solid var(--line-strong); box-shadow: inset 0 0 12px rgba(var(--glow), 0.06), inset 0 1px 0 rgba(var(--glow), 0.14); }
-  .ind.glide { transition: transform 420ms cubic-bezier(0.3, 0.8, 0.2, 1), width 420ms cubic-bezier(0.3, 0.8, 0.2, 1); }
-  .tab { position: relative; display: flex; gap: 12px; align-items: center; text-align: left; border-color: transparent; color: var(--muted); padding: 0 12px 0 6px; height: 40px; width: 100%; }
-  .tab:hover:not(.active) :global(.ni) { transform: translateX(2px) scale(1.06); }
+  .tab { position: relative; isolation: isolate; display: flex; flex-direction: column; gap: 3px; align-items: center; justify-content: center; text-align: center; border-color: transparent; color: var(--muted); padding: 0; height: 54px; width: 100%; border-radius: 14px; }
+  .lbl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600; letter-spacing: 0; line-height: 1.1; }
+  .tab:hover:not(.active) :global(.ni) { transform: scale(1.08); }
   .tab:hover:not(:disabled) { color: var(--text); background: transparent; border-color: transparent; }
+  .tab::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse closest-side at 50% 50%, rgba(var(--glow), 0.24) 0%, rgba(var(--glow), 0.17) 25%, rgba(var(--glow), 0.09) 50%, rgba(var(--glow), 0.03) 75%, rgba(var(--glow), 0) 100%); opacity: 0; transition: opacity 450ms ease; pointer-events: none; }
+  .tab.active::before { opacity: 1; }
   .tab.active { color: var(--text); background: transparent; }
+  .tab:focus-visible { outline: none; }
   .content { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-  .foot { display: grid; gap: 14px; padding: 0 6px; }
-  .quickrow { display: flex; gap: 8px; }
-  .modebtn { display: grid; place-items: center; width: 38px; height: 38px; flex: none; padding: 0; border-radius: 12px; border-color: var(--line); background: var(--surface); color: var(--muted); }
-  .modebtn:hover:not(:disabled) { color: var(--text); background: var(--surface-2); border-color: var(--line-strong); }
-  .community { display: grid; gap: 4px; padding: 12px 12px 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); transition: border-color var(--ease); }
-  .ch { display: flex; align-items: center; gap: 8px; }
-  .community:hover { border-color: var(--line-strong); }
+  .foot { --lang-color: #35d399; display: grid; justify-items: center; gap: 8px; }
+  .row, .quickrow { display: flex; justify-content: center; gap: 2px; }
+  .sep { width: 28px; height: 1px; background: var(--line); }
+  .modebtn { display: grid; place-items: center; width: 34px; height: 34px; flex: none; padding: 0; border-radius: 11px; border-color: transparent; background: transparent; color: var(--muted); transition: background var(--ease), color var(--ease); }
+  .modebtn:hover:not(:disabled), .foot :global(.trigger:hover:not(:disabled)) { filter: brightness(1.15); background: var(--surface); border-color: transparent; }
   .dc { display: inline-grid; color: #5865f2; }
-  .ct { flex: 1; font-size: 13.5px; font-weight: 600; color: var(--text); }
-  .hide { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; margin: -4px -4px -4px 0; border-radius: 8px; color: var(--muted); opacity: 0; transition: opacity var(--ease); }
-  .community:hover .hide, .hide:focus-visible { opacity: 1; }
-  .cs { font-size: 12px; line-height: 1.4; color: var(--muted); }
-  .join { width: 100%; height: 32px; margin-top: 8px; padding: 0 12px; border-radius: 999px; font-size: 13px; transition: opacity var(--ease), transform 300ms var(--spring); }
-  .join:hover:not(:disabled) { opacity: 0.88; transform: translateY(-1px); }
+  .theme:hover:not(:disabled) { color: #ffc857; }
+  .theme.light:hover:not(:disabled) { color: #ff9a3d; }
+  .kofi { --kofi-body: #d4d4d4; --kofi-line: #3b3b3b; --kofi-heart: #ff5e5b; }
+
   @media (max-height: 820px) {
-    .community { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; }
-    .ch { flex: 1; min-width: 0; }
-    .cs { display: none; }
-    .join { width: auto; height: 28px; margin-top: 0; padding: 0 14px; font-size: 12.5px; }
+    .tab { height: 48px; }
+    .tabs { gap: 4px; }
+    nav { gap: 2px; }
+    .modebtn, .foot :global(.trigger) { width: 30px; height: 30px; }
+    .foot, .quickrow { gap: 6px; }
   }
   .scrollwrap { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; }
   .edge { position: absolute; left: 0; right: 12px; z-index: 5; height: 40px; pointer-events: none; opacity: 0; transition: opacity 180ms ease; }
@@ -426,7 +392,6 @@
     nav { flex-direction: row; align-items: center; overflow-x: auto; border-bottom: 1px solid var(--line); padding: 10px 12px; }
     .tabs, .group { flex-direction: row; }
     .tabs { gap: 2px; }
-    .community { display: none; }
     .tab { width: auto; white-space: nowrap; }
       main { padding: 20px 16px; }
   }

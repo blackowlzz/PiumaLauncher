@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import type { Window } from '@tauri-apps/api/window'
-  import { api, inTauri } from './api'
+  import { inTauri } from './api'
   import { t } from './i18n.svelte'
-  import { app, notify } from './store.svelte'
+  import { app } from './store.svelte'
   import Icon from './Icon.svelte'
   import mark from '../assets/piuma.png'
 
@@ -57,11 +57,6 @@
     {#if !term}<kbd class="kbd">{mac ? '⌘K' : 'Ctrl K'}</kbd>{/if}
   </form>
 
-  <div class="tools">
-    <button class="iconbtn ghost" onclick={() => api.openUrl('https://discord.gg/abHWHuybYY').catch(notify)} aria-label="Discord" title="Discord"><Icon name="discord" size={17} /></button>
-    <button class="iconbtn ghost" onclick={() => api.openUrl('https://ko-fi.com/blackowlzz').catch(notify)} aria-label="Ko-fi" title="Ko-fi"><Icon name="kofi" size={18} /></button>
-  </div>
-
   {#if inTauri}
     <div class="ctl">
       <button onclick={() => win?.minimize()} aria-label={t('Minimize')} title={t('Minimize')}><Icon name="minimize" size={16} /></button>
@@ -92,8 +87,6 @@
   .find input:focus { background: transparent; }
   .kbd { flex: none; padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 11px; color: var(--faint); }
   .find:focus-within .kbd { display: none; }
-  .tools { display: flex; gap: 2px; }
-  .tools button { width: 32px; height: 32px; }
   .ctl { display: flex; height: 100%; }
   .ctl button { display: grid; place-items: center; width: 48px; height: 100%; padding: 0; border: 0; border-radius: 0; color: var(--muted); background: transparent; }
   .ctl button:hover:not(:disabled) { background: var(--surface-2); color: var(--text); border: 0; }
