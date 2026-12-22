@@ -162,7 +162,7 @@
 
 <style>
   .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.62); z-index: 60; }
-  .dialog { position: fixed; z-index: 61; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(540px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: hidden auto; display: grid; gap: 16px; padding: 26px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 20px; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55); animation: crash-in 520ms var(--spring) both; }
+  .dialog { position: fixed; z-index: 61; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(540px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: hidden auto; display: grid; gap: 16px; padding: 26px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55); animation: crash-in 520ms var(--spring) both; }
   .top { position: absolute; top: 0; left: 0; right: 0; border-radius: 0; }
   .head { display: flex; gap: 16px; align-items: center; }
   .block { width: 54px; height: 54px; flex: none; overflow: visible; }
@@ -177,7 +177,7 @@
   .body { color: var(--muted); line-height: 1.55; animation: swapin 460ms var(--spring) 300ms backwards; }
   .chips { gap: 6px; }
   .mod { font-size: 12px; padding: 3px 11px; color: var(--text); animation: gopop 380ms var(--spring) calc(360ms + var(--d) * 50ms) backwards; }
-  .quote { display: block; font: 12px/1.5 ui-monospace, 'JetBrains Mono', monospace; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); overflow-wrap: anywhere; animation: swapin 460ms var(--spring) 360ms backwards; }
+  .quote { display: block; font: 12px/1.5 ui-monospace, 'JetBrains Mono', monospace; padding: 10px 12px; border-radius: 5px; background: var(--surface-2); border: 1px solid transparent; overflow-wrap: anywhere; animation: swapin 460ms var(--spring) 360ms backwards; }
   .progress { animation: swapin 300ms var(--spring) backwards; }
   .ok { display: flex; align-items: center; gap: 10px; font-weight: 550; }
   .ok svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -186,7 +186,7 @@
   .toggle { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px 6px 8px; font-size: 13px; margin: -4px 0 -4px -8px; }
   .chev { display: inline-grid; transform: rotate(-90deg); transition: transform 260ms var(--spring); }
   .chev.open { transform: none; }
-  .log { margin: 0; max-height: 200px; overflow: auto; padding: 12px 14px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); font: 11.5px/1.6 ui-monospace, 'JetBrains Mono', monospace; color: var(--muted); }
+  .log { margin: 0; max-height: 200px; overflow: auto; padding: 12px 14px; border-radius: 5px; background: var(--bg); border: 1px solid transparent; font: 11.5px/1.6 ui-monospace, 'JetBrains Mono', monospace; color: var(--muted); }
   .log span { display: block; white-space: pre-wrap; overflow-wrap: anywhere; animation: swapin 320ms var(--spring) calc(var(--d) * 28ms) backwards; }
   .actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
   .actions button { display: inline-flex; align-items: center; gap: 8px; }

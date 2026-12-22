@@ -1,5 +1,6 @@
 import { mount } from 'svelte'
 import '@fontsource-variable/inter-tight'
+import '@fontsource-variable/rubik'
 import './app.css'
 import App from './App.svelte'
 import ConsoleApp from './ConsoleApp.svelte'

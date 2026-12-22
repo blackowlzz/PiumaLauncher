@@ -9,7 +9,11 @@
   import JavaRuntimes from './JavaRuntimes.svelte'
   import SectionCards, { type SectionCard } from './SectionCards.svelte'
   import SectionHead from './SectionHead.svelte'
+  import NavIcon from './NavIcon.svelte'
+  import type { ComponentProps } from 'svelte'
   import Themes from './Themes.svelte'
+  import Icon from './Icon.svelte'
+  import { PRESETS, choosePreset, previewOf, themes as palette } from './palette.svelte'
 
   const minutes = (steps: number[], current: number) =>
     [0, ...new Set([...steps, current].filter((m) => m > 0))].sort((a, b) => a - b).map((m) => ({ value: m, label: m ? formatDuration(m * 60) : t('Off') }))
@@ -79,7 +83,7 @@
     { key: 'skins', label: () => t('Skin cache') },
   ]
   type Section = 'general' | 'themes' | 'playtime' | 'sync' | 'java' | 'privacy' | 'security' | 'warp' | 'proxy' | 'storage' | 'help' | 'reset'
-  let open = $state<Section | null>((app.section as Section | null) ?? null)
+  let open = $state<Section | null>(app.section as Section | null)
   app.section = null
 
   function show(id: Section | null) {
@@ -92,27 +96,27 @@
     app.section = null
   })
 
-  const cards = $derived<(SectionCard & { id: Section })[]>([
-    { id: 'general', icon: 'settings', title: t('General'), sub: [t('Language'), t('Theme'), t('Interface size'), t('Back up worlds automatically'), t('Check for updates')].join(' · ') },
-    { id: 'themes', icon: 'palette', title: t('Themes'), sub: t('Pick a preset or tune every color yourself.') },
-    { id: 'playtime', icon: 'clock', title: t('Playtime'), sub: [t('Break reminder'), t('Daily limit')].join(' · ') },
-    { id: 'sync', icon: 'sync', title: t('Synced game settings'), sub: [t('Share settings between instances'), t('Controls'), t('Audio'), t('Video')].join(' · ') },
-    { id: 'java', icon: 'cup', title: t('Java'), sub: app.runtimes.filter((r) => r.installed).map((r) => `${r.label} ${r.major}`).join(' · ') || t('No Java downloaded yet.') },
-    { id: 'privacy', icon: 'shield', title: t('Privacy'), sub: [t('Discord Rich Presence'), t('Look up skins on Mojang')].join(' · ') },
-    { id: 'security', icon: 'lock', title: t('Security'), sub: ['Cloudflare WARP', t('Custom proxy')].join(' · ') },
-    { id: 'storage', icon: 'folder', title: t('Storage'), sub: storage ? `${t('Total')}: ${formatBytes(total)} · ${t('Data folder')}` : t('Data folder') },
-    { id: 'help', icon: 'wrench', title: t('Troubleshooting'), sub: [t('Copy diagnostics'), t('Launcher log'), t('Live console')].join(' · ') },
-    { id: 'reset', icon: 'trash', title: t('Reset launcher'), sub: t('Delete launcher data. After a restart, the launcher starts as if it were new.'), danger: true },
+  type Category = SectionCard & { id: Section; color: string }
+  const cards = $derived<Category[]>([
+    { id: 'general', icon: 'settings', color: '#4b6bd6', title: t('General'), sub: [t('Minimize while playing'), t('Back up worlds automatically'), t('Check for updates')].join(' · ') },
+    { id: 'playtime', icon: 'clock', color: '#b7791f', title: t('Playtime'), sub: [t('Break reminder'), t('Daily limit')].join(' · ') },
+    { id: 'sync', icon: 'sync', color: '#0f8b8d', title: t('Synced game settings'), sub: [t('Controls'), t('Audio'), t('Video')].join(' · ') },
+    { id: 'java', icon: 'cup', color: '#c25a2c', title: t('Java'), sub: app.runtimes.filter((r) => r.installed).map((r) => `${r.label} ${r.major}`).join(' · ') || t('No Java downloaded yet.') },
+    { id: 'privacy', icon: 'shield', color: '#7b52c7', title: t('Privacy'), sub: [t('Discord Rich Presence'), t('Look up skins on Mojang')].join(' · ') },
+    { id: 'storage', icon: 'folder', color: '#3d7a46', title: t('Storage'), sub: storage ? `${t('Total')}: ${formatBytes(total)} · ${t('Data folder')}` : t('Data folder') },
+    { id: 'help', icon: 'wrench', color: '#586174', title: t('Troubleshooting'), sub: [t('Copy diagnostics'), t('Launcher log'), t('Live console')].join(' · ') },
+    { id: 'reset', icon: 'trash', color: '#c2373c', title: t('Reset launcher'), sub: t('Delete launcher data. After a restart, the launcher starts as if it were new.'), danger: true },
   ])
+  const titles = $derived<Partial<Record<Section, string>>>({ themes: t('Themes'), security: t('Security') })
   let proxyForm = $state<ProxyConfig>({ enabled: false, kind: 'socks5', host: '', port: 1080, username: '', password: '' })
   const securityCards = $derived<(SectionCard & { id: Section })[]>([
     { id: 'warp', icon: 'cloud', title: 'Cloudflare WARP', sub: t('Free. Piuma installs and manages it for you, and it turns on only while you play.'), tag: app.settings.hideIp ? t('On') : undefined },
     { id: 'proxy', icon: 'route', title: t('Custom proxy'), sub: proxyForm.enabled && proxyForm.host ? `${proxyForm.kind.toUpperCase()} · ${proxyForm.host}:${proxyForm.port}` : t('Use your own SOCKS5, SOCKS4 or HTTP proxy.'), tag: proxyForm.enabled ? t('On') : undefined },
   ])
   const nested: Partial<Record<Section, Section>> = { warp: 'security', proxy: 'security' }
-  const current = $derived(cards.find((c) => c.id === open) ?? securityCards.find((c) => c.id === open) ?? null)
+  const title = $derived(open ? (titles[open] ?? cards.find((c) => c.id === open)?.title ?? securityCards.find((c) => c.id === open)?.title ?? '') : '')
   const parent = $derived(open ? (nested[open] ?? null) : null)
-  const parentTitle = $derived(parent ? (cards.find((c) => c.id === parent)?.title ?? t('Settings')) : t('Settings'))
+  const parentTitle = $derived(parent ? (titles[parent] ?? t('Settings')) : t('Settings'))
 
   let proxyTest = $state<{ ok: boolean; text: string } | null>(null)
   let proxyTesting = $state(false)
@@ -156,12 +160,6 @@
     e.currentTarget.checked = proxyForm.enabled
     if ((await saveProxy(on)) && on) testProxy()
   }
-  const gridCards = $derived.by(() => {
-    const list = cards.filter((c) => c.id !== 'reset')
-    const r = list.length % 3
-    return list.map((c, i) => (i === list.length - 1 && r ? { ...c, span: (r === 1 ? 3 : 2) as 2 | 3 } : c))
-  })
-
   const UNSUPPORTED = "Piuma can't install Cloudflare WARP on this system by itself. Download it from the Cloudflare website"
   let warp = $state<WarpStatus | null>(null)
   let warpStep = $state<{ stage: string; done: number; total: number } | null>(null)
@@ -288,20 +286,87 @@
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') { if (!resetting) showReset = false; askThirdParty = false } }} />
 
-{#if current === null}
-  <header class="head">
+<div class="settings">
+{#if open === null}
+  <header class="top">
     <h1>{t('Settings')}</h1>
-    <p class="muted">{t('Make the launcher yours.')}</p>
+    <span class="about">{t('Version {v}', { v: __APP_VERSION__ })} · {t('Open source · GPL-3.0')}</span>
   </header>
 
-  <SectionCards cards={gridCards} onselect={(id) => show(id as Section)} />
+  <section class="card">
+    <div class="chead">
+      <h2><NavIcon name="palette" size={18} bare />{t('Themes')}</h2>
+      <button class="more" onclick={() => show('themes')}>{t('Colors')}<Icon name="chevron" size={14} /></button>
+    </div>
+    <div class="swatches">
+      {#each PRESETS as p (p.id)}
+        {@const c = previewOf(p.id)}
+        {@const on = palette.preset === p.id && !palette.custom}
+        <button class="swatch" class:on aria-pressed={on} onclick={() => choosePreset(p.id)}>
+          <span class="demo" style:background={c.bg}>
+            <span class="ink" style:background={c.text}></span>
+            <span class="acc" style:background={c.accent}></span>
+          </span>
+          <span class="pn">{t(p.name)}</span>
+        </button>
+      {/each}
+    </div>
+    <div class="quick">
+      <div class="q">
+        <span class="ql">{t('Theme')}</span>
+        <div class="seg" role="group" aria-label={t('Theme')}>
+          {#each themes as th}
+            <button aria-pressed={app.settings.theme === th.id} onclick={() => { app.settings.theme = th.id; saveSettings() }}>{th.label()}</button>
+          {/each}
+        </div>
+      </div>
+      <div class="q">
+        <span class="ql">{t('Language')}</span>
+        <Select value={i18n.lang} width="100%" label={t('Language')} onchange={(c) => changeLanguage(c)} options={LANGUAGES.map((l) => ({ value: l.code as string, label: l.name }))} />
+      </div>
+      <div class="q">
+        <span class="ql">{t('Interface size')}</span>
+        <Select
+          bind:value={app.settings.uiScale}
+          width="100%"
+          label={t('Interface size')}
+          onchange={saveSettings}
+          options={[{ value: 'auto', label: t('Automatic') }, ...uiScales.map((s) => ({ value: s, label: `${s}%` }))]}
+        />
+      </div>
+    </div>
+  </section>
 
-  <footer class="about">
-    PiumaLauncher · {t('Version {v}', { v: __APP_VERSION__ })} · {t('Open source · GPL-3.0')}
-    <button class="resetlink" onclick={() => show('reset')}>{t('Reset launcher')}</button>
-  </footer>
+  <section class="card guard" class:safe={app.settings.hideIp || proxyForm.enabled}>
+    <span class="big"><NavIcon name="lock" size={30} bare /></span>
+    <div class="gtext">
+      <h2>{t('Security')}</h2>
+      <p>{t("Servers see a Cloudflare address instead of yours, so they can't find you or attack your connection.")}</p>
+      {#if warpBusy}<p class="busy">{warpStepText}</p>{/if}
+    </div>
+    <div class="gact">
+      <label class="hide">
+        <span>{t('Hide my IP while playing')}</span>
+        <span class="switch">
+          <input type="checkbox" checked={app.settings.hideIp} onchange={toggleHideIp} aria-label={t('Hide my IP while playing')} />
+          <span class="track"></span>
+        </span>
+      </label>
+      <button class="more" onclick={() => show('security')}>Cloudflare WARP · {t('Custom proxy')}<Icon name="chevron" size={14} /></button>
+    </div>
+  </section>
+
+  <div class="tiles">
+    {#each cards as c (c.id)}
+      <button class="tile" class:danger={c.danger} onclick={() => show(c.id)}>
+        <span class="ti" style:background={c.color}><NavIcon name={c.icon} size={22} bare /></span>
+        <span class="txt"><span class="tt">{c.title}</span><span class="ts">{c.sub}</span></span>
+      </button>
+    {/each}
+  </div>
 {:else}
-  <SectionHead title={current.title} back={parentTitle} onback={() => show(parent)} />
+<div class="pane">
+  <SectionHead {title} back={parentTitle} onback={() => show(parent)} />
 
 {#if open === 'themes'}
   <Themes />
@@ -309,35 +374,6 @@
 <div class="groups">
   {#if open === 'general'}
   <section class="group">
-
-    <div class="item">
-      <div class="txt"><div class="n">{t('Language')}</div></div>
-      <Select value={i18n.lang} width="190px" label={t('Language')} onchange={(c) => changeLanguage(c)} options={LANGUAGES.map((l) => ({ value: l.code as string, label: l.name }))} />
-    </div>
-
-    <div class="item">
-      <div class="txt"><div class="n">{t('Theme')}</div></div>
-      <div class="seg" role="group" aria-label={t('Theme')}>
-        {#each themes as th}
-          <button aria-pressed={app.settings.theme === th.id} onclick={() => { app.settings.theme = th.id; saveSettings() }}>{th.label()}</button>
-        {/each}
-      </div>
-    </div>
-
-    <div class="item">
-      <div class="txt"><div class="n">{t('Interface size')}</div></div>
-      <Select
-        bind:value={app.settings.uiScale}
-        width="190px"
-        label={t('Interface size')}
-        onchange={saveSettings}
-        options={[
-          { value: 'auto', label: t('Automatic') },
-          ...uiScales.map((s) => ({ value: s, label: `${s}%` })),
-        ]}
-      />
-    </div>
-
     <div class="item">
       <div class="txt">
         <div class="n">{t('Minimize while playing')}</div>
@@ -650,7 +686,9 @@
   {/if}
 </div>
 {/if}
+</div>
 {/if}
+</div>
 
 {#if askThirdParty}
   <div class="backdrop" role="presentation" onclick={() => (askThirdParty = false)}></div>
@@ -688,10 +726,43 @@
 {/if}
 
 <style>
-  .head { display: grid; gap: 6px; }
-  .about { display: grid; justify-items: center; gap: 8px; margin-top: auto; padding-top: 24px; text-align: center; font-size: 12.5px; color: var(--faint); }
-  .resetlink { padding: 2px 8px; border: 0; font-size: 12.5px; color: #e5484d; background: transparent; }
-  .resetlink:hover:not(:disabled) { background: transparent; text-decoration: underline; }
+  .settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 100%; max-width: 1080px; margin-inline: auto; }
+  .top { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; }
+  .about { font-size: 12px; color: var(--faint); }
+  h2 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 16px; font-weight: 800; color: var(--text); }
+  .card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 18px; background: var(--surface); border-radius: 6px; }
+  .chead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .more { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600; }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+  .swatch { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 5px; background: transparent; border: 2px solid transparent; }
+  .swatch.on { border-color: var(--text); }
+  .demo { display: grid; align-content: end; justify-items: start; gap: 5px; height: 54px; padding: 8px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.28); }
+  .ink { width: 55%; height: 4px; border-radius: 1px; }
+  .acc { width: 100%; height: 14px; border-radius: 2px; }
+  .pn { font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+  .q { display: grid; align-content: start; justify-items: start; gap: 6px; min-width: 0; }
+  .ql { font-size: 12.5px; color: var(--muted); }
+
+  .guard { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 18px; }
+  .big { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 6px; background: #c2373c; color: #fff; }
+  .safe .big { background: #3f9142; }
+  .gtext { display: grid; gap: 4px; min-width: 0; }
+  .gtext p { margin: 0; max-width: 460px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+  .gtext .busy { color: var(--text); }
+  .gact { display: grid; justify-items: stretch; gap: 10px; }
+  .hide { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 14px; margin: 0; font-size: 13.5px; font-weight: 700; color: var(--text); }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  .tile { display: flex; align-items: flex-start; gap: 14px; min-width: 0; padding: 16px; text-align: left; background: var(--surface); }
+  .tile:hover:not(:disabled) { background: var(--surface-2); }
+  .ti { display: grid; place-items: center; width: 46px; height: 46px; flex: none; border-radius: 6px; color: #fff; box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.25); }
+  .tile .txt { display: grid; gap: 3px; min-width: 0; }
+  .tt { font-size: 15px; font-weight: 800; }
+  .ts { font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+  .tile.danger .tt { color: #e5484d; }
+  .pane { display: grid; align-content: start; gap: 14px; min-width: 0; max-width: 820px; }
+  @media (max-width: 900px) { .guard { grid-template-columns: auto minmax(0, 1fr); } .gact { grid-column: 1 / -1; } }
   .groups { display: grid; gap: 34px; max-width: 820px; }
   .intro { margin-bottom: 4px; }
   .item { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 16px 0; border-bottom: 1px solid var(--line); }
@@ -712,7 +783,7 @@
 
   .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.62); z-index: 20; animation: fade 200ms ease both; }
   @keyframes fade { from { opacity: 0; } }
-  .modal { position: fixed; z-index: 21; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; display: grid; gap: 16px; padding: 28px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 20px; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55); animation: pop 260ms var(--spring) both; }
+  .modal { position: fixed; z-index: 21; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; display: grid; gap: 16px; padding: 28px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55); animation: pop 260ms var(--spring) both; }
   .modal h1 { font-size: 22px; }
   .opts { display: grid; gap: 10px; }
   .kinds { display: grid; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
@@ -721,8 +792,6 @@
   .kind input { margin-top: 3px; }
   .opt { display: flex; flex-direction: row; align-items: center; gap: 12px; color: var(--text); font-size: 14px; }
   .sel { justify-self: start; padding-left: 0; }
-  .pair { max-width: 820px; }
-  .pair :global(.cards) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fields { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
   .fhost { width: 220px; }
   .fport { width: 88px; }
@@ -739,7 +808,7 @@
   .state.on .dot { background: #3ecf6e; }
   .link { padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 12.5px; }
   .link:hover:not(:disabled) { background: transparent; color: var(--text); text-decoration: underline; }
-  .warn { color: var(--text); background: var(--surface-2); border-radius: 12px; padding: 10px 14px; }
+  .warn { color: var(--text); background: var(--surface-2); border-radius: 5px; padding: 10px 14px; }
   .end { justify-content: flex-end; }
   @keyframes pop { from { opacity: 0; transform: translate(-50%, -48%) scale(0.97); } }
 </style>

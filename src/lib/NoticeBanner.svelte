@@ -58,7 +58,7 @@
 
 <style>
   .banner { display: flex; align-items: center; gap: 14px; padding: 12px 16px 12px 24px; border-bottom: 1px solid var(--line); background: var(--surface-2); flex: none; }
-  .ic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--inv-bg); color: var(--inv-text); flex: none; animation: pulse 2.4s ease-in-out 500ms 3; }
+  .ic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 5px; background: var(--inv-bg); color: var(--inv-text); flex: none; animation: pulse 2.4s ease-in-out 500ms 3; }
   .txt { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
   .muted { white-space: pre-line; line-height: 1.45; }
   .close { display: grid; place-items: center; padding: 6px; flex: none; }

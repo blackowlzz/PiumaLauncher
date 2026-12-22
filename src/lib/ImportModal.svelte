@@ -104,7 +104,7 @@
 
 <style>
   .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.62); z-index: 50; }
-  .modal { position: fixed; z-index: 51; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: hidden auto; display: grid; gap: 14px; padding: 26px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 20px; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55); animation: im-pop 300ms var(--spring) both; }
+  .modal { position: fixed; z-index: 51; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: hidden auto; display: grid; gap: 14px; padding: 26px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55); animation: im-pop 300ms var(--spring) both; }
   @keyframes im-pop { from { opacity: 0; transform: translate(-50%, -47%) scale(0.97); } }
   .top { position: absolute; top: 0; left: 0; right: 0; border-radius: 0; }
   h1 { font-size: 20px; margin-bottom: 4px; }
@@ -113,10 +113,10 @@
   .ready { animation: gopop 360ms var(--spring); }
   .or { display: flex; align-items: center; gap: 12px; color: var(--faint); font-size: 12px; }
   .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
-  .file { display: flex; align-items: center; gap: 14px; text-align: left; padding: 14px 16px; border-radius: 16px; border-style: dashed; }
+  .file { display: flex; align-items: center; gap: 14px; text-align: left; padding: 14px 16px; border-radius: 6px; border-style: dashed; }
   .file .grow { display: grid; gap: 2px; }
   .fl { font-weight: 600; }
-  .pk { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--surface-2); transition: transform 400ms var(--spring); }
+  .pk { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 5px; background: var(--surface-2); transition: transform 400ms var(--spring); }
   .file:hover:not(:disabled) .pk { transform: translateY(-3px) rotate(-6deg); }
   .st { animation: swapin 260ms var(--spring) backwards; }
 </style>

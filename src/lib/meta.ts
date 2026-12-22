@@ -26,13 +26,20 @@ export const loaderNames: Record<Loader, string> = { vanilla: 'Vanilla', fabric:
 export const profileName = (id: FlagProfile) => profiles().find((p) => p.id === id)?.label ?? id
 
 export const categoryName = (slug: string) => {
+  if (slug in loaderNames) return loaderNames[slug as Loader]
+  if (slug === 'gui' || slug === 'pbr') return slug.toUpperCase()
+  if (slug === 'storage') return t('Item storage')
   const words = slug.replace(/-/g, ' ')
   return t(words.charAt(0).toUpperCase() + words.slice(1))
 }
 
+export const decimal = (n: number, max = 1, min = 0) => n.toLocaleString(locale(), { minimumFractionDigits: min, maximumFractionDigits: max })
+
+export const formatMemory = (mb: number) => (mb < 1024 ? `${mb} MB` : `${decimal(mb / 1024)} GB`)
+
 export function formatBytes(n: number): string {
-  if (n >= 1 << 30) return `${(n / (1 << 30)).toFixed(1)} GB`
-  if (n >= 1 << 20) return `${(n / (1 << 20)).toFixed(1)} MB`
+  if (n >= 1 << 30) return `${decimal(n / (1 << 30), 1, 1)} GB`
+  if (n >= 1 << 20) return `${decimal(n / (1 << 20), 1, 1)} MB`
   return `${Math.max(1, Math.round(n / 1024))} KB`
 }
 

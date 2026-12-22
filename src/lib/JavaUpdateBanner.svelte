@@ -54,7 +54,7 @@
 <style>
   .banner { position: relative; display: flex; align-items: center; gap: 14px; padding: 10px 24px; border-bottom: 1px solid var(--line); background: var(--surface-2); flex: none; }
   .bar { position: absolute; left: 0; right: 0; bottom: -1px; border-radius: 0; }
-  .ic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--inv-bg); color: var(--inv-text); flex: none; animation: spin-in 700ms var(--spring) 400ms both; }
+  .ic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 5px; background: var(--inv-bg); color: var(--inv-text); flex: none; animation: spin-in 700ms var(--spring) 400ms both; }
   .txt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; flex: 1; min-width: 0; }
   @keyframes spin-in { from { transform: rotate(-90deg) scale(0.6); opacity: 0; } }
 </style>

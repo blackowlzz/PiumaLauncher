@@ -110,27 +110,27 @@
 
 <style>
   .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.62); z-index: 50; }
-  .modal { position: fixed; z-index: 51; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 26px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 20px; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55); animation: as-pop 280ms var(--spring) both; }
+  .modal { position: fixed; z-index: 51; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 26px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55); animation: as-pop 280ms var(--spring) both; }
   @keyframes as-pop { from { opacity: 0; transform: translate(-50%, -47%) scale(0.97); } }
   .mform { display: grid; gap: 16px; }
   h1 { font-size: 20px; }
   .field { display: grid; gap: 8px; }
   .lbl { font-size: 12px; color: var(--muted); }
-  .preview { border: 1px solid var(--line); border-radius: 16px; padding: 12px; background: var(--surface-2); }
+  .preview { border: 1px solid transparent; border-radius: 6px; padding: 12px; background: var(--surface-2); }
   .scan { display: flex; align-items: center; gap: 10px; }
   .radar { position: relative; width: 10px; height: 10px; border-radius: 50%; background: var(--text); }
   .radar::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 1px solid var(--text); animation: ring 1.1s ease-out infinite; }
   @keyframes ring { to { transform: scale(2.8); opacity: 0; } }
   .found { display: flex; gap: 12px; align-items: flex-start; animation: swapin 360ms var(--spring) backwards; }
   .found .grow { display: grid; gap: 6px; }
-  .fav { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 10px; overflow: hidden; background: var(--surface); color: var(--muted); animation: gopop 400ms var(--spring) backwards; }
+  .fav { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 6px; overflow: hidden; background: var(--surface); color: var(--muted); animation: gopop 400ms var(--spring) backwards; }
   .fav img { width: 100%; height: 100%; image-rendering: pixelated; }
   .dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #3ecf6e; box-shadow: 0 0 0 0 rgba(62, 207, 110, 0.6); animation: beat 1.6s ease-out infinite; }
   @keyframes beat { 70% { box-shadow: 0 0 0 6px rgba(62, 207, 110, 0); } }
   .pick { display: grid; gap: 6px; max-height: 220px; overflow: auto; padding: 2px; }
-  .ichip { display: flex; align-items: center; gap: 10px; text-align: left; padding: 6px 12px 6px 6px; border-radius: 12px; border-color: var(--line); animation: swapin 320ms var(--spring) calc(var(--n) * 30ms) backwards; }
+  .ichip { display: flex; align-items: center; gap: 10px; text-align: left; padding: 6px 12px 6px 6px; border-radius: 5px; border-color: var(--line); animation: swapin 320ms var(--spring) calc(var(--n) * 30ms) backwards; }
   .ichip[aria-pressed='true'] { border-color: var(--text); background: var(--surface-2); }
-  .th { position: relative; width: 32px; height: 32px; border-radius: 8px; overflow: hidden; flex: none; display: grid; place-items: center; }
+  .th { position: relative; width: 32px; height: 32px; border-radius: 5px; overflow: hidden; flex: none; display: grid; place-items: center; }
   .nm { flex: 1; min-width: 0; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tick { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line-strong); color: transparent; transition: background var(--ease), color var(--ease), border-color var(--ease), transform 280ms var(--spring); }
   .ichip[aria-pressed='true'] .tick { background: var(--inv-bg); border-color: var(--inv-bg); color: var(--inv-text); transform: scale(1.1); }

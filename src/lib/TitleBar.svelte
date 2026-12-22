@@ -5,6 +5,8 @@
   import { t } from './i18n.svelte'
   import { app } from './store.svelte'
   import Icon from './Icon.svelte'
+  import AccountMenu from './AccountMenu.svelte'
+  import Jobs from './Jobs.svelte'
   import mark from '../assets/piuma.png'
 
   let win: Window | null = $state(null)
@@ -57,6 +59,11 @@
     {#if !term}<kbd class="kbd">{mac ? '⌘K' : 'Ctrl K'}</kbd>{/if}
   </form>
 
+  <div class="tray">
+    <Jobs />
+    <AccountMenu />
+  </div>
+
   {#if inTauri}
     <div class="ctl">
       <button onclick={() => win?.minimize()} aria-label={t('Minimize')} title={t('Minimize')}><Icon name="minimize" size={16} /></button>
@@ -81,13 +88,15 @@
   .mark { width: 19px; height: 19px; background: var(--text); -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
   .nm { font-size: 14px; font-weight: 600; letter-spacing: -0.03em; }
   .ver { font-size: 11px; color: var(--muted); }
-  .find { display: flex; align-items: center; gap: 10px; width: min(380px, 34vw); height: 30px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--faint); -webkit-user-select: text; user-select: text; }
+  .find { display: flex; align-items: center; gap: 10px; width: min(380px, 34vw); height: 30px; padding: 0 14px; border: 1px solid transparent; border-radius: 6px; background: var(--surface); color: var(--faint); -webkit-user-select: text; user-select: text; }
   .find:focus-within { border-color: var(--muted); color: var(--muted); }
   .find input { border: 0; background: transparent; padding: 0; height: 100%; font-size: 13px; border-radius: 0; }
   .find input:focus { background: transparent; }
-  .kbd { flex: none; padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 11px; color: var(--faint); }
+  .kbd { flex: none; padding: 1px 6px; border: 1px solid transparent; border-radius: 6px; font: inherit; font-size: 11px; color: var(--faint); }
   .find:focus-within .kbd { display: none; }
+  .tray { display: flex; align-items: center; gap: 8px; padding-right: 8px; }
   .ctl { display: flex; height: 100%; }
+  @media (max-width: 900px) { .ver { display: none; } .find { width: min(300px, 34vw); min-width: 0; } .kbd { display: none; } }
   .ctl button { display: grid; place-items: center; width: 48px; height: 100%; padding: 0; border: 0; border-radius: 0; color: var(--muted); background: transparent; }
   .ctl button:hover:not(:disabled) { background: var(--surface-2); color: var(--text); border: 0; }
   .ctl .close:hover:not(:disabled) { background: #e5484d; color: #fff; }

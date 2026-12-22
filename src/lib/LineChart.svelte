@@ -76,7 +76,6 @@
     {#if seen}{#key key}
       {#each series as s, i}
         {#if area && s.values.length > 1}<path class="area" d={fill(s.values)} fill="url(#lc-{uid}-{i})" style:--delay="{i * 160 + 500}ms" />{/if}
-        <path class="glow" d={line(s.values)} stroke={s.color} pathLength="1" style:--delay="{i * 160}ms" />
         <path class="line" d={line(s.values)} stroke={s.color} pathLength="1" style:--delay="{i * 160}ms" />
       {/each}
     {/key}{/if}
@@ -105,13 +104,12 @@
   .grid { stroke: var(--line); stroke-dasharray: 3 5; }
   .base { stroke: var(--line-strong); }
   .line { fill: none; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1300ms cubic-bezier(0.3, 0.7, 0.2, 1) var(--delay) forwards; }
-  .glow { fill: none; stroke-width: 9; stroke-opacity: 0.12; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1300ms cubic-bezier(0.3, 0.7, 0.2, 1) var(--delay) forwards; }
   .area { opacity: 0; animation: show 700ms ease var(--delay) forwards; }
   @keyframes draw { to { stroke-dashoffset: 0; } }
   @keyframes show { to { opacity: 1; } }
   .cursor { stroke: var(--faint); stroke-dasharray: 3 3; }
   .dot { stroke: var(--surface); stroke-width: 2; }
-  .tip { position: absolute; top: 0; transform: translate(-50%, -100%); margin-top: -6px; min-width: 120px; padding: 8px 11px; border-radius: 10px; background: var(--inv-bg); color: var(--inv-text); font-size: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); pointer-events: none; z-index: 3; white-space: nowrap; }
+  .tip { position: absolute; top: 0; transform: translate(-50%, -100%); margin-top: -6px; min-width: 120px; padding: 8px 11px; border-radius: 6px; background: var(--inv-bg); color: var(--inv-text); font-size: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); pointer-events: none; z-index: 3; white-space: nowrap; }
   .tip.right { transform: translate(-90%, -100%); }
   .tl { opacity: 0.7; margin-bottom: 3px; }
   .tl::first-letter { text-transform: uppercase; }
@@ -119,7 +117,7 @@
   .sw { width: 8px; height: 8px; border-radius: 50%; }
   .sn { opacity: 0.75; }
   .tv b { margin-left: auto; font-weight: 650; }
-  :global(:root[data-reduce]) .line, :global(:root[data-reduce]) .glow { stroke-dashoffset: 0; }
+  :global(:root[data-reduce]) .line { stroke-dashoffset: 0; }
   :global(:root[data-reduce]) .area { opacity: 1; }
-  @media (prefers-reduced-motion: reduce) { .line, .glow { stroke-dashoffset: 0; } .area { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .line { stroke-dashoffset: 0; } .area { opacity: 1; } }
 </style>

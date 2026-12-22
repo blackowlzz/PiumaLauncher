@@ -3,9 +3,8 @@
   import { api, type Gc, type Recommendation, type SystemInfo } from './api'
   import { t } from './i18n.svelte'
   import Select from './Select.svelte'
-  import PixelField from './PixelField.svelte'
   import Slider from './Slider.svelte'
-  import { profileName, profiles } from './meta'
+  import { decimal, profileName, profiles } from './meta'
   import { app, saveSettings } from './store.svelte'
   import JavaRuntimes from './JavaRuntimes.svelte'
   import SectionCards, { type SectionCard } from './SectionCards.svelte'
@@ -25,7 +24,7 @@
   const ceiling = $derived(Math.max(1024, Math.floor(totalMb / 256) * 256))
   const cores = $derived(sys?.cpuCores ?? 8)
   const tooMuch = $derived(sys !== null && s.defaultMemoryMaxMb > totalMb * 0.75)
-  const gb = (mb: number) => `${(mb / 1024).toFixed(mb % 1024 ? 1 : 0)} GB`
+  const gb = (mb: number) => `${decimal(mb / 1024)} GB`
   const presets = $derived([2048, 4096, 6144, 8192, 12288, 16384].filter((m) => m <= ceiling))
 
   const tierName = $derived(
@@ -38,8 +37,6 @@
         }[rec.tier]
       : '',
   )
-
-  const level = $derived(rec ? { weak: 0.3, modest: 0.55, capable: 0.8, strong: 1 }[rec.tier] : 0.5)
 
   const isSaved = $derived(
     rec !== null &&
@@ -112,9 +109,8 @@
   }
 
   const cards = $derived.by(() => {
-    const extras = Number(!!app.gpu) + Number(!!power)
     const list: (SectionCard & { id: Section })[] = [
-      { id: 'optimizer', icon: 'sparkle', title: t('Automatic optimizer'), sub: rec ? `${tierName} · ${gb(rec.memoryMaxMb)} · ${profileName(rec.flagProfile)}` : t('Picks memory and Java settings that fit your computer, so you do not have to.'), span: (3 - extras) as 1 | 2 | 3, field: level },
+      { id: 'optimizer', icon: 'sparkle', title: t('Automatic optimizer'), sub: rec ? `${tierName} · ${gb(rec.memoryMaxMb)} · ${profileName(rec.flagProfile)}` : t('Picks memory and Java settings that fit your computer, so you do not have to.') },
       { id: 'java', icon: 'cup', title: t('Java'), sub: forced ? t('Every instance is forced to use {name}.', { name: forced }) : t('GraalVM for modern versions'), tag: t('Recommended') },
     ]
     if (app.gpu) list.push({ id: 'gpu', icon: 'gpu', title: t('Graphics card'), sub: app.gpu.name })
@@ -129,32 +125,18 @@
     return list
   })
   const current = $derived(cards.find((c) => c.id === open) ?? null)
-  const fill = <T extends SectionCard>(list: T[]): T[] => {
-    const n = list.length
-    const r = n % 3
-    const span = (i: number): SectionCard['span'] => {
-      if (r === 2 && i === n - 1) return 2
-      if (r === 1 && n === 1) return 3
-      if (r === 1 && (i === n - 4 || i === n - 1)) return 2
-      return undefined
-    }
-    return list.map((c, i) => ({ ...c, span: span(i) }))
-  }
   const advancedIds = ['memory', 'jvm', 'launch', 'launcher']
-  const hero = $derived(cards.filter((c) => c.id === 'optimizer' || c.id === 'aot').map((c) => ({ ...c, span: c.id === 'optimizer' ? (2 as const) : (1 as const) })))
-  const basics = $derived(fill(cards.filter((c) => c.id !== 'optimizer' && c.id !== 'aot' && !advancedIds.includes(c.id))))
-  const advanced = $derived(fill(cards.filter((c) => advancedIds.includes(c.id))))
+  const basics = $derived(cards.filter((c) => !advancedIds.includes(c.id)))
+  const advanced = $derived(cards.filter((c) => advancedIds.includes(c.id)))
 
   const pauseCapable = $derived(s.tuning.gc === 'g1' || s.tuning.gc === 'parallel' || s.tuning.gc === 'auto')
 </script>
 
 {#if current === null}
   <header class="head">
-    <h1 class="shine">{t('Performance')}</h1>
-    <p class="muted">{t('Memory, Java and launcher tuning in one place.')}</p>
+    <h1>{t('Performance')}</h1>
   </header>
 
-  <SectionCards cards={hero} onselect={(id) => show(id as Section)} />
   <SectionCards cards={basics} onselect={(id) => show(id as Section)} />
   <h2 class="adv">{t('Advanced')}</h2>
   <SectionCards cards={advanced} onselect={(id) => show(id as Section)} />
@@ -179,7 +161,6 @@
 
     {#if rec}
       <div class="card" data-tier={rec.tier}>
-        <div class="field"><PixelField level={level} /></div>
         <div class="body">
           <div class="top">
             <div class="tier">{tierName}</div>
@@ -449,10 +430,8 @@
 <style>
   .adv { margin: 14px 0 0; font-size: 18px; font-weight: 600; letter-spacing: -0.03em; color: var(--text); }
   .head { display: grid; gap: 6px; }
-  h1.shine { width: fit-content; color: transparent; -webkit-background-clip: text; background-clip: text; background-image: linear-gradient(100deg, var(--text) 38%, color-mix(in srgb, var(--text) 35%, #9b7bff) 50%, var(--text) 62%); background-size: 300% 100%; background-position: 100% 0; animation: shine 5s ease-in-out 1s infinite; }
-  @keyframes shine { 0%, 60% { background-position: 100% 0; } 100% { background-position: 0% 0; } }
   .groups { display: grid; gap: 34px; max-width: 820px; }
-  .jbanner { display: grid; gap: 8px; padding: 20px 22px; margin-bottom: 8px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); }
+  .jbanner { display: grid; gap: 8px; padding: 20px 22px; margin-bottom: 8px; border-radius: 6px; border: 1px solid transparent; background: var(--surface); }
   .jbanner.forced { border-color: var(--line-strong); }
   .jbanner .d { margin: 0; max-width: 620px; }
   .intro { margin-bottom: 4px; }
@@ -468,12 +447,11 @@
   .mono { resize: vertical; font: 12.5px/1.5 ui-monospace, 'JetBrains Mono', monospace; letter-spacing: 0; }
   .presets { display: flex; flex-wrap: wrap; gap: 6px; }
   .presets .on { background: var(--inv-bg); color: var(--inv-text); border-color: var(--inv-bg); }
-  .card { position: relative; overflow: hidden; margin: 12px 0 4px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); isolation: isolate; }
-  .field { position: absolute; inset: 0; }
+  .card { position: relative; overflow: hidden; margin: 12px 0 4px; border-radius: 5px; border: 1px solid transparent; background: var(--surface); isolation: isolate; }
   .body { position: relative; display: grid; gap: 6px; padding: 16px 18px; }
   .body .why { max-width: 46%; }
   .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .tier { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
   .why { margin: 0; max-width: 60%; color: var(--muted); font-size: 13px; line-height: 1.5; }
-  .warn { color: var(--text); background: var(--surface-2); border-radius: 12px; padding: 10px 14px; margin: 0; }
+  .warn { color: var(--text); background: var(--surface-2); border-radius: 5px; padding: 10px 14px; margin: 0; }
 </style>

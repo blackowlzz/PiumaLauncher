@@ -98,7 +98,7 @@ pub fn run() {
                     "dark" => false,
                     _ => matches!(w.theme(), Ok(tauri::Theme::Light)),
                 };
-                let bg = if light { tauri::window::Color(252, 252, 252, 255) } else { tauri::window::Color(0, 0, 0, 255) };
+                let bg = if light { tauri::window::Color(232, 234, 238, 255) } else { tauri::window::Color(17, 18, 22, 255) };
                 let _ = w.set_background_color(Some(bg));
                 if let Ok(Some(m)) = w.primary_monitor() {
                     let scale = m.scale_factor();

@@ -2,7 +2,7 @@
   import { api, modrinth, type Backup, type Instance, type JavaInstall, type PackDiff, type World } from './api'
   import { locale, t } from './i18n.svelte'
   import { app, askConfirm, cancelJob, createShortcut, installedJavas, instanceJob, isBusy, jobStatus, notify, play, playInfo, refreshEffective, refreshPackUpdate, refreshStartup, reloadInstances, seconds, stop, updateModpack } from './store.svelte'
-  import { formatBytes, formatDuration, loaderNames, profileName, profiles, relativeTime } from './meta'
+  import { formatBytes, formatDuration, formatMemory, loaderNames, profileName, profiles, relativeTime } from './meta'
   import Cover from './Cover.svelte'
   import ContentTable from './ContentTable.svelte'
   import Select from './Select.svelte'
@@ -262,6 +262,9 @@
         </div>
       </div>
       <div class="acts">
+        {#if !running}
+          <button class="primary playbtn" onclick={() => play(inst.id)} disabled={busy || !app.accounts.active}><Icon name="playfill" size={17} />{game?.state === 'preparing' ? t('Preparing…') : t('Play')}</button>
+        {/if}
         <button class="stopbtn sharebtn" onclick={() => (sharing = true)}><Icon name="share" size={15} />{t('Share')}</button>
         {#if app.settings.liveConsole}
           <button class="stopbtn" onclick={() => api.openConsole(inst.id).catch(notify)}>{t('Console')}</button>
@@ -336,16 +339,16 @@
       {:else}
         <div>
           <div class="eyebrow">{t('Memory now')}</div>
-          <div class="num">{current !== null ? `${current} MB` : '—'}</div>
+          <div class="num">{current !== null ? formatMemory(current) : '—'}</div>
         </div>
         <div>
           <div class="eyebrow">{t('Peak')}</div>
-          <div class="num">{peak !== null ? `${peak} MB` : '—'}</div>
+          <div class="num">{peak !== null ? formatMemory(peak) : '—'}</div>
         </div>
       {/if}
       <div>
         <div class="eyebrow">{t('Limit')}</div>
-        <div class="num">{eff?.memoryMaxMb ?? inst.memoryMaxMb} MB</div>
+        <div class="num">{formatMemory(eff?.memoryMaxMb ?? inst.memoryMaxMb)}</div>
       </div>
       <div>
         <div class="eyebrow">{t('Profile')}</div>
@@ -541,30 +544,31 @@
   .back { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px 5px 8px; margin-left: -8px; font-size: 13px; color: var(--muted); }
   .back:hover:not(:disabled) { color: var(--text); }
   .flip { display: inline-grid; transform: scaleX(-1); }
-  .banner { position: relative; overflow: hidden; border-radius: 20px; border: 1px solid var(--line); min-height: 150px; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 22px 24px; }
+  .banner { position: relative; overflow: hidden; border-radius: 6px; border: 1px solid transparent; min-height: clamp(160px, 32vh, 280px); display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 22px 24px; }
   .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.8), rgba(0,0,0,.2)); }
   .banner { color: #fff; }
   .bin { position: relative; display: grid; gap: 10px; }
-  .banner h1 { font-size: 34px; letter-spacing: -0.04em; }
+  .banner h1 { font-size: clamp(32px, 4.4vw, 52px); font-weight: 800; letter-spacing: -0.04em; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .tag { background: rgba(0,0,0,.5); color: #fff; border-color: rgba(255,255,255,.3); }
   .live { border-color: #fff; }
   .stopbtn { position: relative; }
-  .acts { position: relative; display: flex; gap: 8px; }
-  .tabs { display: flex; gap: 2px; align-self: flex-start; justify-self: start; width: fit-content; padding: 4px; border: 1px solid var(--line); border-radius: 999px; }
+  .acts { position: relative; display: flex; align-items: center; gap: 8px; }
+  .playbtn { display: inline-flex; align-items: center; gap: 9px; min-width: 176px; height: 48px; justify-content: center; font-size: 17px; font-weight: 800; }
+  .tabs { display: flex; gap: 2px; align-self: flex-start; justify-self: start; width: fit-content; padding: 4px; border: 1px solid transparent; border-radius: 6px; }
   .upd { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); animation: swapin 320ms var(--spring) backwards; }
-  .uic { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 50%; background: var(--inv-bg); color: var(--inv-text); }
+  .uic { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 5px; background: var(--inv-bg); color: var(--inv-text); }
   .ut { font-weight: 600; margin-bottom: 2px; }
   .difft { flex: none; font-size: 13px; padding: 7px 12px; }
-  .diff { display: grid; gap: 18px; margin-top: -8px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); max-height: 420px; overflow-y: auto; animation: swapin 260ms var(--spring) backwards; }
-  .dmc { display: inline-flex; align-items: center; gap: 8px; justify-self: start; padding: 6px 12px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line-strong); font-size: 13px; font-weight: 600; }
+  .diff { display: grid; gap: 18px; margin-top: -8px; padding: 16px; border: 1px solid transparent; border-radius: var(--radius); background: var(--surface); max-height: 420px; overflow-y: auto; animation: swapin 260ms var(--spring) backwards; }
+  .dmc { display: inline-flex; align-items: center; gap: 8px; justify-self: start; padding: 6px 12px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line-strong); font-size: 13px; font-weight: 600; }
   .dgroup header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 13px; font-weight: 600; }
   .dbadge { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--surface-2); color: var(--text); font-size: 13px; line-height: 1; }
   .added .dbadge { background: rgba(62, 207, 110, 0.16); color: #3ecf6e; }
   .removed .dbadge { background: rgba(229, 72, 77, 0.16); color: #e5484d; }
   .dcount { color: var(--muted); font-weight: 500; }
   .dgroup ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
-  .dgroup li { display: grid; gap: 3px; min-width: 0; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); }
+  .dgroup li { display: grid; gap: 3px; min-width: 0; padding: 10px 12px; border-radius: 6px; background: var(--surface-2); border: 1px solid transparent; }
   .dname { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .removed .dname { color: var(--muted); }
   .dver { font-size: 12px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -572,15 +576,16 @@
   .swap { display: flex; flex-direction: column; gap: 22px; animation: swap 300ms var(--spring) both; }
   .swap > * { flex-shrink: 0; }
   @keyframes swap { from { opacity: 0; transform: translateY(8px); } }
-  .tabs button { border: 0; border-radius: 999px; color: var(--muted); padding: 8px 16px; background: transparent; }
+  .tabs button { border: 0; border-radius: 6px; color: var(--muted); padding: 8px 16px; background: transparent; }
   .tabs button:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
   .tabs button.on { color: var(--text); background: var(--surface-2); }
   .slow { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface-2); }
   .slow .st { font-weight: 600; }
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 24px; }
-  .num { font-size: 26px; font-weight: 600; letter-spacing: -0.03em; margin-top: 4px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .stats > div { padding: 14px 16px; background: var(--surface); border: 1px solid transparent; border-radius: 6px; }
+  .num { font-size: 28px; font-weight: 750; letter-spacing: -0.03em; margin-top: 4px; }
   .num.sm { font-size: 18px; line-height: 1.65; }
-  .chart { position: relative; border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: var(--surface); }
+  .chart { position: relative; border: 1px solid transparent; border-radius: var(--radius); padding: 12px; background: var(--surface); }
   .hint { position: absolute; inset: 0; display: grid; place-items: center; }
   .console { border-top: 1px solid var(--line); padding-top: 12px; }
   .toolbar { gap: 8px; }
@@ -590,7 +595,7 @@
   .wrow { display: grid; gap: 10px; }
   .bk { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 13px; color: var(--muted); }
   .bk.on { color: var(--text); background: var(--surface-2); }
-  .backups { display: grid; gap: 2px; padding: 10px 14px; border-radius: 16px; background: var(--surface-2); animation: swapin 260ms var(--spring) backwards; }
+  .backups { display: grid; gap: 2px; padding: 10px 14px; border-radius: 6px; background: var(--surface-2); animation: swapin 260ms var(--spring) backwards; }
   .bhead { padding-bottom: 6px; }
   .brow { gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
   .reason { margin-left: 10px; }
@@ -600,6 +605,8 @@
   .settings { display: grid; gap: 16px; max-width: 560px; }
   .danger-zone { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 16px; margin-top: 8px; }
   .wrap { flex-wrap: wrap; }
+  .banner .acts button:not(.primary) { background: rgba(0, 0, 0, 0.6); color: #fff; }
+  .banner .acts button:not(.primary):hover:not(:disabled) { background: rgba(0, 0, 0, 0.8); }
   .sharebtn { display: inline-flex; align-items: center; gap: 8px; }
   .linkbtn { transition: background var(--ease), border-color var(--ease), color var(--ease), transform 120ms var(--spring); }
   .linkbtn.done { background: var(--inv-bg); color: var(--inv-text); border-color: var(--inv-bg); }
@@ -617,7 +624,7 @@
 
   .perf { display: grid; gap: 14px; }
   .own { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-  .adv { border: 1px solid var(--line); border-radius: 16px; padding: 4px 14px; }
+  .adv { border: 1px solid transparent; border-radius: 6px; padding: 4px 14px; }
   .adv summary { cursor: pointer; padding: 10px 0; color: var(--text); font-weight: 600; }
   .advbody { display: grid; gap: 14px; padding: 4px 0 14px; }
   .inh { color: var(--text); font-size: 12px; font-weight: 500; }

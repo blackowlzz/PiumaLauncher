@@ -1,7 +1,6 @@
 <script lang="ts">
   import Head from './Head.svelte'
   import Verified from './Verified.svelte'
-  import { reveal, spotlight } from './actions'
   import { copyText, ctx, type MenuItem } from './contextmenu'
   import { api, type DeviceLogin } from './api'
   import { t } from './i18n.svelte'
@@ -80,13 +79,12 @@
 
 <header class="head">
   <h1>{t('Accounts')}</h1>
-  <p class="muted">{t('Offline players and Microsoft accounts you can play with.')}</p>
 </header>
 
 <div class="grid">
   {#each app.accounts.accounts as a, n (a.id)}
     {@const active = app.accounts.active === a.id}
-    <article class="acard" class:active use:spotlight use:reveal={n} use:ctx={() => accountMenu(a)}>
+    <article class="acard" class:active use:ctx={() => accountMenu(a)}>
       <div class="top">
         <Head name={a.name} size={68} />
         <div class="tags">
@@ -105,7 +103,7 @@
     </article>
   {/each}
 
-  <form class="acard add" use:reveal={count} onsubmit={(e) => { e.preventDefault(); add() }}>
+  <form class="acard add" onsubmit={(e) => { e.preventDefault(); add() }}>
     <div class="plus" aria-hidden="true">+</div>
     <label>
       {t('New offline account')}
@@ -114,7 +112,7 @@
     <div class="acts"><button class="primary" type="submit" disabled={name.trim().length < 3}>{t('Add')}</button></div>
   </form>
 
-  <article class="acard soon" class:waiting={!!login} use:reveal={count + 1}>
+  <article class="acard soon" class:waiting={!!login}>
     <div class="top"><span class="ms" aria-hidden="true">
       <svg width="30" height="30" viewBox="0 0 24 24"><path fill="currentColor" d="M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zM12.5 12.5H21V21h-8.5z"/></svg>
     </span><span class="tag">{t('Premium')}</span></div>
@@ -145,7 +143,7 @@
 <style>
   .head { display: grid; gap: 6px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
-  .acard { display: grid; gap: 22px; align-content: space-between; min-height: 230px; padding: 22px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); transition: border-color var(--ease), transform 300ms var(--spring); }
+  .acard { display: grid; gap: 22px; align-content: space-between; min-height: 230px; padding: 22px; border: 1px solid transparent; border-radius: 6px; background: var(--surface); transition: border-color var(--ease), transform 300ms var(--spring); }
   .acard:hover { transform: translateY(-3px); border-color: var(--line-strong); }
   .acard.active { border-color: var(--text); }
   .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
@@ -155,12 +153,13 @@
   .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .acts { display: flex; align-items: center; gap: 8px; }
   .acts .ghost { color: var(--muted); }
+  .acts .ghost:first-child { margin-left: -19px; }
   .add { background: transparent; }
-  .plus { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 16px; border: 1px solid var(--line); font-size: 30px; color: var(--muted); font-weight: 300; }
+  .plus { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 6px; border: 1px solid transparent; font-size: 30px; color: var(--muted); font-weight: 300; }
   .soon { background: transparent; }
   .soon.waiting { border-color: var(--text); }
   .code { margin-bottom: 8px; }
   .codebtn { font-size: 26px; font-weight: 650; letter-spacing: 0.12em; padding: 6px 12px; }
   .soon .name + p { margin: 6px 0 0; }
-  .ms { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 16px; border: 1px solid var(--line-strong); color: var(--muted); }
+  .ms { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 6px; border: 1px solid var(--line-strong); color: var(--muted); }
 </style>

@@ -13,7 +13,6 @@
   import Home from './lib/Home.svelte'
   import Library from './lib/Library.svelte'
   import InstanceDetail from './lib/InstanceDetail.svelte'
-  import PlayBar from './lib/PlayBar.svelte'
   import Accounts from './lib/Accounts.svelte'
   import Explore from './lib/Explore.svelte'
   import QuickPlay from './lib/QuickPlay.svelte'
@@ -256,7 +255,7 @@
       {#each groups as g}
         <div class="group">
           {#each g as tb}
-            <button class="tab" class:active={section === tb.id} aria-current={section === tb.id ? 'page' : undefined} onclick={() => (app.page = tb.id)}>
+            <button class="tab" class:active={section === tb.id} aria-current={section === tb.id ? 'page' : undefined} title={t(tb.label)} onclick={() => (app.page = tb.id)}>
               <NavIcon name={tb.icon} active={section === tb.id} dot={tabDot(tb.id)} /><span class="lbl">{t(tb.label)}</span>
             </button>
           {/each}
@@ -281,7 +280,7 @@
     <UpdateBanner />
     <JavaUpdateBanner />
     <div class="scrollwrap">
-    <main use:smoothScroll={app.settings.smoothScroll && !app.settings.reduceEffects} use:edges onscroll={(e) => measureEdges(e.currentTarget)}>
+    <main class:flush={app.page === 'home'} use:smoothScroll={app.settings.smoothScroll && !app.settings.reduceEffects} use:edges onscroll={(e) => measureEdges(e.currentTarget)}>
       {#key `${app.page}:${app.detailId ?? ''}`}
         <div class="page">
           {#if app.page === 'home'}
@@ -308,11 +307,10 @@
         </div>
       {/key}
     </main>
-    <div class="edge top" class:on={edgeUp} aria-hidden="true"></div>
-    <div class="edge bottom" class:on={edgeDown} aria-hidden="true"></div>
+    <div class="edge top" class:on={edgeUp && app.page !== 'home'} aria-hidden="true"></div>
+    <div class="edge bottom" class:on={edgeDown && app.page !== 'home'} aria-hidden="true"></div>
     </div>
   </div>
-  <PlayBar />
   </div>
 
   {#if app.toast}
@@ -342,27 +340,20 @@
 
 <style>
   .shell { display: grid; grid-template-rows: auto 1fr; height: 100%; }
-  .body { grid-template-rows: minmax(0, 1fr) auto; }
-  .body { display: grid; grid-template-columns: 92px minmax(0, 1fr); min-height: 0; }
-  nav { grid-row: 1; }
-  .content { grid-row: 1; }
-  .body > :global(.bar) { grid-column: 1 / -1; grid-row: 2; }
-  nav { display: flex; flex-direction: column; gap: 4px; padding: 12px 6px; align-items: stretch; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+  .body { display: grid; grid-template-columns: 92px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; }
+  nav { display: flex; flex-direction: column; gap: 4px; padding: 10px 6px; align-items: stretch; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
   .tabs { position: relative; display: flex; flex-direction: column; gap: 8px; flex: 1; width: 100%; }
   .group { display: flex; flex-direction: column; gap: 2px; }
-  .tab { position: relative; isolation: isolate; display: flex; flex-direction: column; gap: 3px; align-items: center; justify-content: center; text-align: center; border-color: transparent; color: var(--muted); padding: 0; height: 54px; width: 100%; border-radius: 14px; }
-  .lbl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600; letter-spacing: 0; line-height: 1.1; }
-  .tab:hover:not(.active) :global(.ni) { transform: scale(1.08); }
-  .tab:hover:not(:disabled) { color: var(--text); background: transparent; border-color: transparent; }
-  .tab::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse closest-side at 50% 50%, rgba(var(--glow), 0.24) 0%, rgba(var(--glow), 0.17) 25%, rgba(var(--glow), 0.09) 50%, rgba(var(--glow), 0.03) 75%, rgba(var(--glow), 0) 100%); opacity: 0; transition: opacity 450ms ease; pointer-events: none; }
-  .tab.active::before { opacity: 1; }
-  .tab.active { color: var(--text); background: transparent; }
-  .tab:focus-visible { outline: none; }
+  .tab { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; justify-items: center; align-content: center; text-align: center; background: transparent; color: var(--muted); padding: 2px 0; min-height: 54px; width: 100%; border-radius: 5px; }
+  .lbl { max-width: 100%; hyphens: manual; overflow-wrap: anywhere; font-size: 10.5px; font-weight: 600; letter-spacing: 0; line-height: 1.1; }
+  .tab:hover:not(:disabled) { color: var(--text); background: var(--surface); }
+  .tab.active, .tab.active:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
+  .tab:focus-visible { outline-offset: -2px; }
   .content { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .foot { --lang-color: #35d399; display: grid; justify-items: center; gap: 8px; }
   .row, .quickrow { display: flex; justify-content: center; gap: 2px; }
   .sep { width: 28px; height: 1px; background: var(--line); }
-  .modebtn { display: grid; place-items: center; width: 34px; height: 34px; flex: none; padding: 0; border-radius: 11px; border-color: transparent; background: transparent; color: var(--muted); transition: background var(--ease), color var(--ease); }
+  .modebtn { display: grid; place-items: center; width: 34px; height: 34px; flex: none; padding: 0; border-radius: 5px; background: transparent; color: var(--muted); transition: background var(--ease), color var(--ease); }
   .modebtn:hover:not(:disabled), .foot :global(.trigger:hover:not(:disabled)) { filter: brightness(1.15); background: var(--surface); border-color: transparent; }
   .dc { display: inline-grid; color: #5865f2; }
   .theme:hover:not(:disabled) { color: #ffc857; }
@@ -370,29 +361,37 @@
   .kofi { --kofi-body: #d4d4d4; --kofi-line: #3b3b3b; --kofi-heart: #ff5e5b; }
 
   @media (max-height: 820px) {
-    .tab { height: 48px; }
+    .tab { min-height: 48px; }
     .tabs { gap: 4px; }
     nav { gap: 2px; }
     .modebtn, .foot :global(.trigger) { width: 30px; height: 30px; }
     .foot, .quickrow { gap: 6px; }
+  }
+  @media (max-height: 659px) and (min-width: 701px) {
+    nav { padding-block: 6px; }
+    .tabs { gap: 6px; }
+    .group { gap: 0; }
+    .tab { min-height: 0; height: clamp(30px, calc((100vh - 170px) / 9), 40px); padding: 0; }
+    .lbl { display: none; }
+    .foot, .quickrow { gap: 4px; }
+    .modebtn, .foot :global(.trigger) { width: 28px; height: 28px; }
   }
   .scrollwrap { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; }
   .edge { position: absolute; left: 0; right: 12px; z-index: 5; height: 40px; pointer-events: none; opacity: 0; transition: opacity 180ms ease; }
   .edge.top { top: 0; background: linear-gradient(var(--bg), transparent); }
   .edge.bottom { bottom: 0; background: linear-gradient(transparent, var(--bg)); }
   .edge.on { opacity: 1; }
-  main { flex: 1; padding: 34px 40px 48px; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; min-height: 0; }
-  .toastwrap { position: fixed; z-index: 40; left: 0; right: 0; bottom: 100px; display: flex; justify-content: center; pointer-events: none; }
-  .toast { max-width: min(520px, calc(100vw - 32px)); background: var(--inv-bg); color: var(--inv-text); border-radius: 999px; padding: 11px 20px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35); pointer-events: auto; }
+  main { flex: 1; padding: 20px 24px 40px; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; min-height: 0; }
+  main.flush { padding: 0; gap: 0; container: view / size; }
+  .toastwrap { position: fixed; z-index: 40; left: 0; right: 0; bottom: 24px; display: flex; justify-content: center; pointer-events: none; }
+  .toast { max-width: min(520px, calc(100vw - 32px)); background: var(--inv-bg); color: var(--inv-text); border-radius: 5px; padding: 10px 16px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35); pointer-events: auto; }
 
   @media (max-width: 700px) {
-    .body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) auto; }
-    nav, .content { grid-row: auto; }
-    .body > :global(.bar) { grid-row: auto; }
+    .body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
     nav { flex-direction: row; align-items: center; overflow-x: auto; border-bottom: 1px solid var(--line); padding: 10px 12px; }
     .tabs, .group { flex-direction: row; }
     .tabs { gap: 2px; }
     .tab { width: auto; white-space: nowrap; }
-      main { padding: 20px 16px; }
+    main { padding: 16px; }
   }
 </style>

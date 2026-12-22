@@ -227,7 +227,7 @@
   .figure { position: relative; display: grid; justify-items: center; margin-top: 26px; }
   .figure.jump { animation: jump 700ms 100ms cubic-bezier(0.3, 0.8, 0.3, 1); }
   .plate { position: absolute; top: -5%; left: 50%; transform: translateX(-50%); z-index: 3; animation: plateIn 800ms 1.3s var(--spring) both; }
-  .plate input { font-family: inherit; font-size: 22px; font-weight: 600; text-align: center; color: #fff; background: rgba(0, 0, 0, 0.62); border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 8px; padding: 7px 8px; min-width: 9ch; caret-color: #fff; transition: border-color var(--ease), box-shadow var(--ease); }
+  .plate input { font-family: inherit; font-size: 22px; font-weight: 600; text-align: center; color: #fff; background: rgba(0, 0, 0, 0.62); border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 5px; padding: 7px 8px; min-width: 9ch; caret-color: #fff; transition: border-color var(--ease), box-shadow var(--ease); }
   .plate input::placeholder { color: rgba(255, 255, 255, 0.4); }
   .plate input:focus { outline: none; border-color: #fff; box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.12); background: rgba(0, 0, 0, 0.7); }
   .foot { display: grid; justify-items: center; gap: 12px; text-align: center; }

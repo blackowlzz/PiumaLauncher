@@ -39,7 +39,6 @@
   <div class="intro" class:leaving style:--fade={`${FADE_MS}ms`} style:--wait={`${MIN_MS + 50}ms`} data-tauri-drag-region aria-hidden="true">
     <div class="stack">
       <div class="logo">
-        <span class="glow"></span>
         <span class="mark" style:--m={`url(${mark})`}><i></i></span>
       </div>
       <div class="word">
@@ -58,16 +57,14 @@
   .stack { pointer-events: none; display: grid; justify-items: center; gap: 22px; }
   .logo { position: relative; width: 92px; height: 92px; animation: pop 520ms var(--spring) both; }
   .mark { position: absolute; inset: 0; overflow: hidden; background: var(--text); -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
-  .mark i { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, #b79bff 50%, transparent 70%); transform: translateX(-100%); animation: sweep 760ms ease-in-out 380ms forwards; }
-  .glow { position: absolute; inset: -30px; border-radius: 50%; background: radial-gradient(circle, rgba(124, 77, 255, 0.35), transparent 65%); animation: breathe 2.4s ease-in-out infinite; }
+  .mark i { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(128, 128, 128, 0.7) 50%, transparent 70%); transform: translateX(-100%); animation: sweep 760ms ease-in-out 380ms forwards; }
   .word { display: flex; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
   .word span { display: inline-block; animation: rise 520ms var(--spring) var(--d) both; }
   .bar { width: 120px; height: 2px; border-radius: 2px; background: var(--line); overflow: hidden; animation: show 300ms ease var(--wait) both; }
-  .bar i { display: block; height: 100%; width: 40%; background: #9b7bff; animation: slide 1.1s ease-in-out infinite; }
+  .bar i { display: block; height: 100%; width: 40%; background: var(--text); animation: slide 1.1s ease-in-out infinite; }
   @keyframes pop { from { opacity: 0; transform: scale(0.82) translateY(8px); } }
   @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
   @keyframes sweep { to { transform: translateX(100%); } }
-  @keyframes breathe { 50% { opacity: 0.5; transform: scale(1.12); } }
   @keyframes show { from { opacity: 0; } }
   @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 </style>

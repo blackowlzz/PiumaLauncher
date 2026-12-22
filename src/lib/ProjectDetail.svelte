@@ -7,7 +7,7 @@
   import { locale, stageText, t } from './i18n.svelte'
   import Select from './Select.svelte'
   import { renderMarkdown } from './markdown'
-  import { formatBytes, relativeTime } from './meta'
+  import { categoryName, formatBytes, relativeTime } from './meta'
   import { portal } from './actions'
   import { app, notify, photoFor, projectJob } from './store.svelte'
 
@@ -180,7 +180,7 @@
         {#if details.mcVersion}<span class="tag">Minecraft {details.mcVersion}</span>{/if}
         {#if details.loader}<span class="tag">{loaderName(details.loader)}</span>{/if}
         <span class="tag">{t('{n} files', { n: details.files.length })}</span>
-        {#each hit.categories.filter((c) => !['fabric', 'quilt', 'forge', 'neoforge'].includes(c)).slice(0, 4) as c}<span class="tag soft">{c.replace(/-/g, ' ')}</span>{/each}
+        {#each hit.categories.filter((c) => !['fabric', 'quilt', 'forge', 'neoforge'].includes(c)).slice(0, 4) as c}<span class="tag soft">{categoryName(c)}</span>{/each}
       </div>
     {/if}
   </div>
@@ -306,7 +306,7 @@
 <style>
   .backdrop { position: fixed; top: 40px; left: 0; right: 0; bottom: 0; padding: 0; border: 0; border-radius: 0; cursor: default; background: rgba(0, 0, 0, 0.66); z-index: 20; animation: fade 200ms ease both; }
   .backdrop:hover:not(:disabled) { background: rgba(0, 0, 0, 0.66); }
-  .modal { position: fixed; z-index: 21; top: calc(50% + 20px); left: 50%; transform: translate(-50%, -50%); width: min(880px, calc(100vw - 40px)); height: min(740px, calc(100vh - 40px - 32px)); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 20px; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55); overflow: hidden; animation: enter 320ms var(--spring) both; }
+  .modal { position: fixed; z-index: 21; top: calc(50% + 20px); left: 50%; transform: translate(-50%, -50%); width: min(880px, calc(100vw - 40px)); height: min(740px, calc(100vh - 40px - 32px)); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55); overflow: hidden; animation: enter 320ms var(--spring) both; }
   .closing .backdrop { animation: unfade 180ms ease both; }
   .closing .modal { animation: leave 180ms ease-in both; }
   @keyframes unfade { to { opacity: 0; } }
@@ -315,11 +315,11 @@
   .hero { position: relative; flex: none; height: 200px; color: #fff; isolation: isolate; background: #0a0a0a; }
   .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
   .veil { position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, rgba(0, 0, 0, 0.92), rgba(0, 0, 0, 0.25) 80%); }
-  .x { position: absolute; top: 14px; right: 14px; width: 36px; height: 36px; padding: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.55); border-color: rgba(255, 255, 255, 0.25); color: #fff; display: grid; place-items: center; }
+  .x { position: absolute; top: 14px; right: 14px; width: 36px; height: 36px; padding: 0; border-radius: 5px; background: rgba(0, 0, 0, 0.55); border-color: rgba(255, 255, 255, 0.25); color: #fff; display: grid; place-items: center; }
   .x.ext { position: static; flex: none; }
   .x:hover:not(:disabled) { background: rgba(0, 0, 0, 0.8); border-color: rgba(255, 255, 255, 0.6); }
   .id { position: absolute; left: 24px; right: 24px; bottom: 20px; display: flex; align-items: center; gap: 16px; }
-  .icon { border-radius: 16px; border: 2px solid rgba(255, 255, 255, 0.9); background: #111; object-fit: cover; }
+  .icon { border-radius: 6px; border: 2px solid rgba(255, 255, 255, 0.9); background: #111; object-fit: cover; }
   .tt { min-width: 0; flex: 1; }
   h2 { margin: 0; color: #fff; font-weight: 650; font-size: 28px; letter-spacing: -0.04em; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .by { font-size: 13px; opacity: 0.75; margin-top: 4px; }
@@ -328,8 +328,8 @@
   .progress { display: grid; gap: 8px; padding: 14px 24px 0; }
   .meta { padding: 18px 24px 4px; display: grid; gap: 12px; }
   .desc { margin: 0; color: var(--muted); line-height: 1.5; }
-  .tag { border: 1px solid var(--line-strong); border-radius: 999px; padding: 4px 12px; font-size: 12px; }
-  .tag.soft { color: var(--muted); border-color: var(--line); text-transform: capitalize; }
+  .tag { border: 1px solid var(--line-strong); border-radius: 6px; padding: 4px 12px; font-size: 12px; }
+  .tag.soft { color: var(--muted); border-color: var(--line); }
 
   .tabs { display: flex; gap: 6px; padding: 8px 24px 0; border-bottom: 1px solid var(--line); }
   .tabs button { overflow: visible; border: 0; border-radius: 0; background: transparent; color: var(--muted); padding: 10px 6px; margin-right: 14px; }
@@ -354,14 +354,14 @@
   .field input { padding-left: 38px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-  .table { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--bg); }
+  .table { border: 1px solid transparent; border-radius: 6px; overflow: hidden; background: var(--bg); }
   .tr { display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(0, 150px); align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); content-visibility: auto; contain-intrinsic-size: auto 62px; }
   .tr:last-child { border-bottom: 0; }
   .tr img, .ico { width: 40px; height: 40px; border-radius: 11px; background: var(--surface-2); object-fit: cover; }
   .ico { display: grid; place-items: center; color: var(--muted); }
   .pt { min-width: 0; }
   .n { font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .opt { margin-left: 8px; font-size: 11px; font-weight: 500; color: var(--muted); border: 1px solid var(--line-strong); border-radius: 999px; padding: 1px 8px; vertical-align: 1px; }
+  .opt { margin-left: 8px; font-size: 11px; font-weight: 500; color: var(--muted); border: 1px solid var(--line-strong); border-radius: 6px; padding: 1px 8px; vertical-align: 1px; }
   .d { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ver { text-align: right; min-width: 0; }
   .vn { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -371,7 +371,7 @@
   .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
   .gallery figure { margin: 0; display: grid; gap: 6px; }
   .gallery figcaption { font-size: 12px; color: var(--muted); }
-  .gallery img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 16px; border: 1px solid var(--line); background: var(--surface-2); }
+  .gallery img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; border: 1px solid transparent; background: var(--surface-2); }
   .vfilters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
   .vsearch { min-width: 200px; }
   .vcount { margin: 0 0 10px; }
@@ -390,9 +390,9 @@
   .md :global(strong) { color: var(--text); font-weight: 600; }
   .md :global(a) { color: var(--text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   .md :global(code) { background: var(--surface-2); border-radius: 6px; padding: 1px 6px; font-size: 0.92em; }
-  .md :global(pre) { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; overflow-x: auto; }
+  .md :global(pre) { background: var(--bg); border: 1px solid transparent; border-radius: 5px; padding: 12px 14px; overflow-x: auto; }
   .md :global(pre code) { background: none; padding: 0; }
-  .md :global(img) { max-width: 100%; height: auto; border-radius: 12px; }
+  .md :global(img) { max-width: 100%; height: auto; border-radius: 5px; }
   .md :global(blockquote) { margin: 0 0 12px; padding-left: 14px; border-left: 2px solid var(--line-strong); }
   .md :global(hr) { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
   @keyframes fade { from { opacity: 0; } }

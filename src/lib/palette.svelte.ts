@@ -4,6 +4,7 @@ export type ColorKey = keyof Palette
 export const COLOR_KEYS: ColorKey[] = ['bg', 'surface', 'text', 'accent']
 
 export const PRESETS: { id: string; name: string; palette: Palette | null }[] = [
+  { id: 'piuma', name: 'Default', palette: null },
   { id: 'mono', name: 'Monochrome', palette: null },
   { id: 'paper', name: 'Paper', palette: { bg: '#fcfcfc', surface: '#ffffff', text: '#0a0a0a', accent: '#0a0a0a' } },
   { id: 'midnight', name: 'Midnight', palette: { bg: '#05070f', surface: '#0c1020', text: '#e8ecff', accent: '#7c8cff' } },
@@ -14,6 +15,10 @@ export const PRESETS: { id: string; name: string; palette: Palette | null }[] = 
   { id: 'violet', name: 'Violet', palette: { bg: '#09050f', surface: '#140d1f', text: '#f3eaff', accent: '#a855f7' } },
 ]
 
+const BASE: Palette = { bg: '#111216', surface: '#1a1c22', text: '#f4f5f7', accent: '#3f9142' }
+const MONO: Palette = { bg: '#0f0f0f', surface: '#181818', text: '#fafafa', accent: '#fafafa' }
+export const previewOf = (id: string): Palette => PRESETS.find((p) => p.id === id)?.palette ?? (id === 'mono' ? MONO : BASE)
+
 const KEY = 'piuma-theme'
 
 type Saved = { preset: string; custom: Palette | null }
@@ -23,7 +28,7 @@ const load = (): Saved => {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null')
     if (raw && typeof raw.preset === 'string') return { preset: raw.preset, custom: raw.custom && COLOR_KEYS.every((k) => /^#[0-9a-f]{6}$/i.test(raw.custom[k])) ? raw.custom : null }
   } catch {}
-  return { preset: 'mono', custom: null }
+  return { preset: 'piuma', custom: null }
 }
 
 export const themes = $state<Saved>(load())
@@ -55,8 +60,10 @@ export function applyTheme() {
   if (!p) {
     for (const v of VARS) root.style.removeProperty(v)
     root.removeAttribute('data-custom')
+    root.toggleAttribute('data-mono', themes.preset === 'mono')
     return
   }
+  root.removeAttribute('data-mono')
   const set: Record<string, string> = {
     '--bg': p.bg,
     '--surface': p.surface,
@@ -88,14 +95,14 @@ export function choosePreset(id: string) {
 }
 
 export function setColor(key: ColorKey, value: string) {
-  const base = activePalette() ?? { bg: '#000000', surface: '#0a0a0a', text: '#fafafa', accent: '#fafafa' }
+  const base = activePalette() ?? { bg: '#0f0f0f', surface: '#181818', text: '#fafafa', accent: '#fafafa' }
   themes.custom = { ...base, [key]: value }
   themes.preset = 'custom'
   persist()
 }
 
 export function resetTheme() {
-  choosePreset('mono')
+  choosePreset('piuma')
 }
 
-export const isCustomized = () => themes.preset !== 'mono'
+export const isCustomized = () => themes.preset !== 'piuma'

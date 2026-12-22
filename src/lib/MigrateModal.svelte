@@ -174,7 +174,7 @@
 
 <style>
   .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.62); z-index: 50; }
-  .modal { position: fixed; z-index: 51; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: hidden; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto; gap: 14px; padding: 26px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 20px; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55); animation: mg-pop 300ms var(--spring) both; }
+  .modal { position: fixed; z-index: 51; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: hidden; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto; gap: 14px; padding: 26px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55); animation: mg-pop 300ms var(--spring) both; }
   @keyframes mg-pop { from { opacity: 0; transform: translate(-50%, -47%) scale(0.97); } }
   .top { position: absolute; top: 0; left: 0; right: 0; border-radius: 0; }
   .headrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -183,7 +183,7 @@
   .center { text-align: center; padding: 30px 10px; }
   .group { display: grid; gap: 4px; }
   .gname { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; padding-bottom: 4px; }
-  .item { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; transition: opacity 200ms; }
+  .item { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid transparent; border-radius: 6px; transition: opacity 200ms; }
   .item.off { opacity: 0.6; }
   .pick { display: flex; flex-direction: row; align-items: flex-start; gap: 12px; color: var(--text); cursor: pointer; }
   .pick input { margin-top: 3px; }

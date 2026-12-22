@@ -1,5 +1,5 @@
 <script lang="ts">
-  type Name = 'play' | 'grid' | 'compass' | 'user' | 'sun' | 'moon' | 'feather' | 'search' | 'chevron' | 'home' | 'download' | 'list' | 'layout' | 'filter' | 'x' | 'clock' | 'check' | 'globe' | 'settings' | 'minimize' | 'maximize' | 'restore' | 'refresh' | 'trash' | 'file' | 'folder' | 'palette' | 'dots' | 'box' | 'flame' | 'cpu' | 'wrench' | 'discord' | 'kofi' | 'moonfill' | 'sunfill' | 'globefill' | 'server' | 'plus' | 'shortcut' | 'share' | 'package' | 'copy' | 'map' | 'chart' | 'alert'
+  type Name = 'play' | 'playfill' | 'grid' | 'compass' | 'user' | 'sun' | 'moon' | 'feather' | 'search' | 'chevron' | 'home' | 'download' | 'list' | 'layout' | 'filter' | 'x' | 'clock' | 'check' | 'globe' | 'settings' | 'minimize' | 'maximize' | 'restore' | 'refresh' | 'trash' | 'file' | 'folder' | 'palette' | 'dots' | 'box' | 'flame' | 'cpu' | 'wrench' | 'discord' | 'kofi' | 'moonfill' | 'sunfill' | 'globefill' | 'server' | 'plus' | 'shortcut' | 'share' | 'package' | 'copy' | 'map' | 'chart' | 'alert'
   let { name, size = 18 }: { name: Name; size?: number } = $props()
 </script>
 
@@ -9,6 +9,8 @@
     <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4" /><path d="M12 17h.01" />
   {:else if name === 'play'}
     <polygon points="7 4 20 12 7 20 7 4" />
+  {:else if name === 'playfill'}
+    <polygon points="7 4 20 12 7 20 7 4" fill="currentColor" />
   {:else if name === 'map'}
     <path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z" /><path d="M9 4v13.5M15 6.5V20" />
   {:else if name === 'chart'}

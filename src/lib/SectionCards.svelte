@@ -9,46 +9,41 @@
     sub: string
     tag?: string
     danger?: boolean
-    span?: 1 | 2 | 3
-    field?: number
   }
 </script>
 
 <script lang="ts">
   import Icon from './Icon.svelte'
-  import PixelField from './PixelField.svelte'
-  import { reveal } from './actions'
 
   let { cards, onselect }: { cards: SectionCard[]; onselect: (id: string) => void } = $props()
 </script>
 
-<div class="cards">
-  {#each cards as c, n (c.id)}
-    <button class="scard" class:danger={c.danger} class:s2={c.span === 2} class:s3={c.span === 3} class:art={c.field !== undefined} use:reveal={n} onclick={() => onselect(c.id)}>
-      {#if c.field !== undefined}<span class="field"><PixelField level={c.field} /></span>{/if}
-      <span class="si"><NavIcon name={c.icon} size={24} bare /></span>
-      <span class="go"><Icon name="chevron" size={16} /></span>
-      <span class="st">{c.title}{#if c.tag}<span class="tag">{c.tag}</span>{/if}</span>
-      <span class="ss">{c.sub}</span>
+<div class="rows">
+  {#each cards as c (c.id)}
+    <button class="srow" class:danger={c.danger} onclick={() => onselect(c.id)}>
+      <span class="si"><NavIcon name={c.icon} size={20} bare /></span>
+      <span class="txt">
+        <span class="st">{c.title}{#if c.tag}<span class="tag">{c.tag}</span>{/if}</span>
+        <span class="ss">{c.sub}</span>
+      </span>
+      <span class="go"><Icon name="chevron" size={15} /></span>
     </button>
   {/each}
 </div>
 
 <style>
-  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: dense; gap: 16px; }
-  .scard { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 172px; padding: 24px 52px 24px 24px; text-align: left; border-radius: 20px; border: 1px solid var(--line); background: var(--surface); overflow: hidden; isolation: isolate; transition: border-color var(--ease), transform 300ms var(--spring); }
-  .scard:hover:not(:disabled) { border-color: var(--line-strong); background: var(--surface); transform: translateY(-3px); }
-  .s2 { grid-column: span 2; }
-  .s3 { grid-column: span 3; }
-  .art .ss { max-width: 52%; }
-  .field { position: absolute; inset: 0; z-index: -1; }
-  .si { display: inline-grid; color: var(--text); margin-bottom: 14px; }
-  .st { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
-  .st .tag { font-size: 11px; font-weight: 500; letter-spacing: 0; color: var(--inv-text); background: var(--inv-bg); border-color: var(--inv-bg); }
-  .ss { font-size: 13.5px; line-height: 1.5; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  .go { position: absolute; right: 22px; top: 26px; color: var(--faint); display: inline-grid; transition: transform var(--ease), color var(--ease); }
-  .scard:hover .go { color: var(--text); transform: translateX(3px); }
-  .scard.danger .si { color: #e5484d; }
-  @media (max-width: 1000px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .s3 { grid-column: span 2; } }
-  @media (max-width: 640px) { .cards { grid-template-columns: minmax(0, 1fr); } .s2, .s3 { grid-column: auto; } }
+  .rows { display: grid; gap: 1px; max-width: 820px; border-radius: 6px; overflow: hidden; border: 1px solid transparent; background: var(--line); }
+  .srow { display: flex; align-items: center; gap: 14px; padding: 12px 16px; text-align: left; border: 0; border-radius: 0; background: var(--surface); }
+  .srow:hover:not(:disabled) { background: var(--surface-2); }
+  .srow:active:not(:disabled) { transform: none; }
+  .srow:focus-visible { outline-offset: -2px; }
+  .si { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 5px; background: var(--surface-2); }
+  .srow:hover .si { background: var(--surface); }
+  .txt { display: grid; gap: 1px; flex: 1; min-width: 0; }
+  .st { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-weight: 600; }
+  .st .tag { font-size: 11px; font-weight: 500; color: var(--inv-text); background: var(--inv-bg); border-color: var(--inv-bg); }
+  .ss { font-size: 13px; line-height: 1.45; color: var(--muted); }
+  .go { flex: none; display: inline-grid; color: var(--faint); transition: transform var(--ease), color var(--ease); }
+  .srow:hover .go { color: var(--text); transform: translateX(3px); }
+  .srow.danger .si { color: #e5484d; }
 </style>

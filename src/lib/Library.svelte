@@ -2,7 +2,6 @@
   import Art from './Art.svelte'
   import Cover from './Cover.svelte'
   import Icon from './Icon.svelte'
-  import { reveal } from './actions'
   import { t } from './i18n.svelte'
   import InstanceMenu from './InstanceMenu.svelte'
   import { ctx } from './contextmenu'
@@ -39,7 +38,6 @@
 <header class="head">
   <div class="grow">
     <h1>{t('Library')}</h1>
-    <p class="muted">{t('Manage your Minecraft instances.')}</p>
   </div>
   <div class="hacts">
     <button onclick={() => (importing = true)}><Icon name="download" size={15} />{t('Import')}</button>
@@ -71,9 +69,9 @@
 </div>
 
 {#if !app.instances.length}
-  <div class="empty">
-    <p class="muted">{t('No instances yet.')}</p>
-    <button class="primary" onclick={() => (creating = true)}>{t('Create the first one')}</button>
+  <p class="muted">{t('No instances yet.')}</p>
+  <div class="grid first">
+    <button class="new" onclick={() => (creating = true)}><Icon name="plus" size={26} />{t('New instance')}</button>
   </div>
 {:else if !rows.length}
   <p class="muted">{t('No instance matches "{query}".', { query })}</p>
@@ -81,7 +79,7 @@
   <div class="grid">
     {#each rows as { inst, secs, last }, n (inst.id)}
       {@const state = app.games[inst.id]?.state}
-      <article class="card" class:sel={app.selectedId === inst.id} use:reveal={n} use:ctx={() => instanceItems(inst)}>
+      <article class="card" class:sel={app.selectedId === inst.id} use:ctx={() => instanceItems(inst)}>
         <button class="open" onclick={() => openInstance(inst.id)} aria-label={t('Open {name}', { name: inst.name })}>
           <div class="cover">
             <Cover {inst} />
@@ -95,20 +93,27 @@
             <div class="meta">
               <span class="tag">{loaderNames[inst.loader]}</span>
               <span class="tag">{inst.mcVersion}</span>
-              {#if app.packUpdates[inst.id]}<span class="tag upd"><Icon name="download" size={11} />{t('Update available')}</span>{/if}
               {#if secs}<span class="muted small">{formatDuration(secs)}</span>{/if}
+              {#if app.packUpdates[inst.id]}<span class="tag upd"><Icon name="download" size={11} />{t('Update available')}</span>{/if}
             </div>
           </div>
         </button>
         <span class="dots"><InstanceMenu {inst} /></span>
-        <button class="quick" onclick={() => play(inst.id)} disabled={isBusy(inst.id)} aria-label={t('Play {name}', { name: inst.name })} title={t('Play')}><Icon name="play" size={13} />{t('Play')}</button>
+        {#if isBusy(inst.id)}
+          <button class="quick" disabled>{state === 'running' ? t('Running') : t('Preparing')}</button>
+        {:else}
+          <button class="quick primary" onclick={() => play(inst.id)} aria-label={t('Play {name}', { name: inst.name })} title={t('Play')}><Icon name="playfill" size={15} />{t('Play')}</button>
+        {/if}
       </article>
     {/each}
+    {#if !query.trim()}
+      <button class="new" onclick={() => (creating = true)}><Icon name="plus" size={26} />{t('New instance')}</button>
+    {/if}
   </div>
 {:else}
   <div class="list">
     {#each rows as { inst, secs, last }, n (inst.id)}
-      <div class="item row" use:reveal={n} use:ctx={() => instanceItems(inst)}>
+      <div class="item row" use:ctx={() => instanceItems(inst)}>
         <button class="ghost rowopen grow" onclick={() => openInstance(inst.id)}>
           <span class="thumb"><Cover {inst} /></span>
           <span class="rt"><span class="n">{inst.name}</span><span class="muted small">{status(inst, last)}{secs ? ` · ${formatDuration(secs)}` : ''}</span></span>
@@ -129,38 +134,37 @@
   .hacts { display: flex; gap: 8px; }
   .hacts button { display: inline-flex; align-items: center; gap: 8px; }
   .head { display: flex; align-items: flex-start; gap: 16px; }
-  .head p { margin-top: 6px; }
   .toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
   .search { min-width: 220px; }
   .field { position: relative; display: block; }
   .field :global(svg) { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--faint); pointer-events: none; }
   .field input { padding-left: 34px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .empty { display: grid; gap: 12px; justify-items: start; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+  .first .new { min-height: 280px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(264px, 1fr)); gap: 12px; }
   .card { position: relative; display: flex; }
-  .open { transition: transform 380ms var(--spring), border-color var(--ease); }
-  .card:hover .open, .card:hover .dots, .card:hover .quick { transform: translateY(-3px); }
-  .cover :global(.photo) { transition: transform 900ms var(--spring); }
-  .card:hover .cover :global(.photo) { transform: scale(1.06); }
-  .open { display: flex; flex-direction: column; width: 100%; padding: 0; text-align: left; border-radius: 20px; border: 1px solid var(--line); background: var(--surface); overflow: hidden; }
+  .open { display: flex; flex-direction: column; width: 100%; padding: 0; text-align: left; border-radius: 6px; border: 1px solid transparent; background: var(--surface); overflow: hidden; }
   .open:hover:not(:disabled) { border-color: var(--line-strong); background: var(--surface); }
+  .open:active:not(:disabled) { transform: none; }
   .card.sel .open { border-color: var(--text); }
   .cover { --fade: var(--surface); position: relative; overflow: hidden; aspect-ratio: 16 / 9; display: grid; place-items: center; }
-  .when { position: absolute; left: 12px; bottom: 10px; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: #fff; background: rgba(0, 0, 0, 0.55); border-radius: 999px; padding: 3px 10px; }
-  .dots { position: absolute; right: 8px; bottom: 8px; transition: transform 380ms var(--spring); }
-  .body { flex: 1; padding: 12px 46px 58px 14px; display: grid; gap: 8px; align-content: start; }
-  .title { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cover :global(.photo) { transition: transform 500ms var(--spring); }
+  .card:hover .cover :global(.photo) { transform: scale(1.05); }
+  .when { position: absolute; left: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: #fff; background: rgba(0, 0, 0, 0.65); border-radius: 6px; padding: 3px 8px; }
+  .body { flex: 1; padding: 12px 14px 68px; display: grid; gap: 7px; align-content: start; }
+  .title { font-size: 17px; font-weight: 750; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .upd { display: inline-flex; align-items: center; gap: 4px; color: var(--inv-text); background: var(--inv-bg); border-color: var(--inv-bg); }
-  .live { position: absolute; left: 10px; top: 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; background: var(--bg); border-radius: 999px; padding: 3px 9px; }
+  .live { position: absolute; left: 10px; top: 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; background: var(--bg); border-radius: 6px; padding: 3px 9px; }
   .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text); animation: pulse 1.4s infinite; }
   @keyframes pulse { 50% { opacity: 0.25; } }
-  .quick { position: absolute; left: 14px; bottom: 14px; height: 32px; padding: 0 16px; display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--inv-bg); color: var(--inv-text); border-color: var(--inv-bg); transition: transform 380ms var(--spring); }
-  .quick:hover:not(:disabled) { background: var(--inv-bg); border-color: var(--inv-bg); }
-  .quick:disabled { display: none; }
+  .dots { position: absolute; right: 12px; bottom: 12px; }
+  .dots :global(.more) { width: 42px; height: 42px; background: var(--surface-2); color: var(--text); }
+  .quick { position: absolute; left: 12px; right: 62px; bottom: 12px; height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 14.5px; }
+  .new { display: grid; place-content: center; justify-items: center; gap: 8px; min-height: 180px; border: 1px dashed var(--line-strong); border-radius: 6px; background: transparent; color: var(--muted); font-weight: 650; }
+  .new:hover:not(:disabled) { background: var(--surface); color: var(--text); }
   .rowopen { display: flex; align-items: center; gap: 12px; text-align: left; padding: 4px 8px; }
-  .thumb { position: relative; width: 40px; height: 40px; border-radius: 10px; overflow: hidden; flex: none; display: grid; place-items: center; border: 1px solid var(--line); }
+  .thumb { position: relative; width: 40px; height: 40px; border-radius: 6px; overflow: hidden; flex: none; display: grid; place-items: center; border: 1px solid transparent; }
   .rt { display: grid; flex: 1; min-width: 0; }
   .n { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>

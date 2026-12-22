@@ -144,7 +144,7 @@
 {#if premium.length === 0}
   <div class="wrap">
     <section class="stage">
-      <SkinViewer skin={playerSkin?.state === 'ready' ? playerSkin.png : makeSkin(player)} slim={playerSkin?.state === 'ready' && playerSkin.slim} arrive={false} size={340} />
+      <SkinViewer skin={playerSkin?.state === 'ready' ? playerSkin.png : makeSkin(player)} slim={playerSkin?.state === 'ready' && playerSkin.slim} arrive={false} size={340} calm />
     </section>
     <div class="panel pitch">
       <Icon name="feather" size={26} />
@@ -172,7 +172,7 @@
   <div class="wrap">
     <section class="stage">
       {#if shown}
-        <SkinViewer skin={shown.png} slim={shown.slim} cape={activeCape?.png ?? null} turn={back} arrive={false} size={380} />
+        <SkinViewer skin={shown.png} slim={shown.slim} cape={activeCape?.png ?? null} turn={back} arrive={false} size={380} calm />
       {/if}
       <div class="seg" role="group">
         <button aria-pressed={!back} onclick={() => (back = false)}>{t('Front')}</button>
@@ -230,17 +230,17 @@
   .pitch p { margin: 0; max-width: 360px; line-height: 1.5; }
   .pn { font-size: 26px; font-weight: 650; letter-spacing: -0.04em; }
   .accs { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 22px; }
-  .acc { display: flex; align-items: center; gap: 10px; padding: 6px 16px 6px 8px; border-radius: 999px; }
+  .acc { display: flex; align-items: center; gap: 10px; padding: 6px 16px 6px 8px; border-radius: 6px; }
   .acc[aria-pressed='true'] { border-color: var(--text); background: var(--surface-2); }
   .wrap { display: grid; grid-template-columns: minmax(280px, 400px) minmax(0, 1fr); gap: 28px; align-items: start; }
-  .stage { display: grid; justify-items: center; gap: 14px; padding: 22px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
+  .stage { display: grid; justify-items: center; gap: 14px; padding: 22px; border: 1px solid transparent; border-radius: 6px; background: var(--surface); }
   .side { display: grid; gap: 16px; }
-  .box { display: grid; gap: 12px; padding: 22px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
+  .box { display: grid; gap: 12px; padding: 22px; border: 1px solid transparent; border-radius: 6px; background: var(--surface); }
   .box h2 { margin: 0; font-size: 15px; font-weight: 650; color: var(--text); }
   .box p { margin: 0; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .capes { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
-  .cape { display: grid; justify-items: center; gap: 8px; padding: 12px 8px; border-radius: 16px; }
+  .cape { display: grid; justify-items: center; gap: 8px; padding: 12px 8px; border-radius: 6px; }
   .cape.on { border-color: var(--text); background: var(--surface-2); }
   .cape canvas { width: 40px; height: 64px; image-rendering: pixelated; }
   .none { display: grid; place-items: center; width: 40px; height: 64px; border: 1px dashed var(--line-strong); border-radius: 6px; color: var(--muted); }

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import Art from './Art.svelte'
   import Count from './Count.svelte'
   import Icon from './Icon.svelte'
   import Motd from './Motd.svelte'
+  import Placeholder from './Placeholder.svelte'
   import { ctx, type MenuItem } from './contextmenu'
   import { locale, t } from './i18n.svelte'
   import { pingOf, signal } from './serverstatus.svelte'
@@ -49,7 +49,7 @@
 
 <article class="srow" class:off={offline} style:--d="{Math.min(index, 12) * 35}ms" use:ctx={menu}>
   <div class="ico">
-    {#if fav}<img src={fav} alt="" />{:else}<Art seed={address} cubes={false} />{/if}
+    {#if fav}<img src={fav} alt="" />{:else}<Placeholder />{/if}
     <span class="dot" class:on={!!st} class:pending={!p || p.state === 'pending'}></span>
   </div>
   <div class="main">
@@ -84,12 +84,11 @@
 </article>
 
 <style>
-  .srow { display: flex; align-items: center; gap: 14px; padding: 12px 14px 12px 12px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); min-width: 0; transition: border-color var(--ease), background var(--ease); animation: rowin 420ms var(--spring) var(--d) backwards; }
+  .srow { display: flex; align-items: center; gap: 14px; padding: 12px 14px 12px 12px; border-radius: 6px; border: 1px solid transparent; background: var(--surface); min-width: 0; transition: border-color var(--ease), background var(--ease); animation: rowin 420ms var(--spring) var(--d) backwards; }
   .srow:hover { border-color: var(--line-strong); background: var(--surface-2); }
   @keyframes rowin { from { opacity: 0; transform: translateY(8px); } }
-  .ico { position: relative; flex: none; width: 56px; height: 56px; border-radius: 14px; overflow: hidden; background: #000; }
+  .ico { position: relative; flex: none; width: 56px; height: 56px; border-radius: 6px; overflow: hidden; }
   .ico img { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
-  .ico :global(.art) { position: absolute; inset: 0; }
   .dot { position: absolute; right: 4px; bottom: 4px; width: 10px; height: 10px; border-radius: 50%; background: #6e6e6e; box-shadow: 0 0 0 2px var(--surface); }
   .dot.on { background: #3ecf6e; }
   .dot.pending { animation: blink 1s ease-in-out infinite; }
@@ -98,7 +97,7 @@
   .main { flex: 1; min-width: 0; display: grid; gap: 3px; }
   .top { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .nm { font-weight: 600; font-size: 15px; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .spon { flex: none; font-size: 10.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; color: #1a1300; background: #f4c542; }
+  .spon { flex: none; font-size: 10.5px; font-weight: 600; padding: 1px 8px; border-radius: 6px; color: #1a1300; background: #f4c542; }
   .tag { flex: none; }
   .motd { min-height: 19px; font-size: 13px; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .note { display: block; overflow: hidden; text-overflow: ellipsis; }

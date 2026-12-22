@@ -20,7 +20,7 @@
     onOpen?: () => void
   } = $props()
 
-  const photo = $derived(hit.bannerUrl ?? photoFor(hit.latestMc ?? undefined, hit.title))
+  const photo = $derived(hit.iconUrl ?? hit.bannerUrl ?? photoFor(hit.latestMc ?? undefined, hit.title))
   const fmt = (n: number) => new Intl.NumberFormat(locale(), { notation: 'compact' }).format(n)
   const tags = $derived(hit.categories.slice(0, 3))
   const link = $derived(`https://modrinth.com/project/${hit.slug}`)
@@ -33,51 +33,48 @@
   ]
 </script>
 
-<article class="card" use:ctx={menu} class:rise={index !== undefined} style:--d="{(index ?? 0) * 35}ms">
+<article class="card" use:ctx={menu} class:rise={index !== undefined} style:--d="{(index ?? 0) * 20}ms">
+  {#if onOpen}<button class="open" onclick={onOpen} aria-label={t('Open {name}', { name: hit.title })}></button>{/if}
+
   <div class="media">
     {#if photo}
-      <img class="photo" use:thumb={{ src: photo, w: 640 }} alt="" decoding="async" />
+      <img class="photo" use:thumb={{ src: photo, w: 160 }} alt="" decoding="async" />
     {:else}
       <Placeholder />
     {/if}
-    <span class="dl"><Icon name="download" size={13} />{fmt(hit.downloads)}</span>
-    {#if installed}<span class="ins"><Icon name="check" size={12} />{t('Installed')}</span>{/if}
   </div>
-
-  {#if onOpen}<button class="open" onclick={onOpen} aria-label={t('Open {name}', { name: hit.title })}></button>{/if}
 
   <div class="body">
     <div class="title">{hit.title}</div>
     <p class="desc">{hit.description}</p>
-    <div class="tags">
-      {#each tags as c}<span class="tag">{categoryName(c)}</span>{/each}
-    </div>
-    <div class="foot">
-      <button class="sm" class:primary={!installed || update} onclick={onInstall} {disabled}>{busy ? t('Installing…') : update ? t('Update') : installed ? t('Installed') : t('Install')}</button>
-      {#if hit.latestMc}<span class="ver">{hit.latestMc}</span>{/if}
+    <div class="meta">
+      <span class="dl"><Icon name="download" size={12} />{fmt(hit.downloads)}</span>
+      {#if hit.latestMc}<span>{hit.latestMc}</span>{/if}
+      <span class="cats">{tags.map(categoryName).join(' · ')}</span>
     </div>
   </div>
+
+  <button class="act" class:primary={!installed || update} onclick={onInstall} {disabled}>
+    {#if installed && !update && !busy}<Icon name="check" size={13} />{/if}{busy ? t('Installing…') : update ? t('Update') : installed ? t('Installed') : t('Install')}
+  </button>
 </article>
 
 <style>
-  .card { position: relative; contain: paint; display: grid; grid-template-rows: 120px 1fr; height: 100%; border-radius: 20px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); transition: transform 380ms var(--spring), border-color var(--ease); }
-  .card.rise { animation: rise 520ms var(--spring) backwards var(--d); }
-  @keyframes rise { from { opacity: 0; transform: translateY(22px) scale(0.97); } }
-  .card:hover { transform: translateY(-3px); border-color: var(--line-strong); }
-  .media { position: relative; overflow: hidden; background: #0a0a0a; }
-  .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 900ms var(--spring); }
-  .card:hover .photo { transform: scale(1.06); }
-  .dl { position: absolute; top: 10px; right: 10px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #fff; background: rgba(0, 0, 0, 0.6); border-radius: 999px; padding: 4px 10px; }
+  .card { position: relative; contain: paint; display: grid; grid-template-columns: 56px minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 8px 12px; height: 100%; padding: 12px; border-radius: 6px; border: 1px solid transparent; background: var(--surface); transition: border-color var(--ease), background var(--ease); }
+  .card.rise { animation: rise 240ms ease backwards var(--d); }
+  @keyframes rise { from { opacity: 0; } }
+  .card:hover { border-color: var(--line-strong); }
+  .media { position: relative; width: 56px; height: 56px; overflow: hidden; border-radius: 5px; background: var(--surface-2); }
+  .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .open { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; cursor: pointer; }
   .open:hover:not(:disabled) { background: transparent; }
-  .open:focus-visible { outline: 2px solid var(--text); outline-offset: -4px; }
-  .body { display: grid; align-content: start; gap: 6px; padding: 14px 14px 14px; pointer-events: none; }
-  .title { font-size: 15.5px; font-weight: 650; letter-spacing: -0.025em; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.4em; }
+  .open:active:not(:disabled) { transform: none; }
+  .open:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
+  .body { display: grid; align-content: start; gap: 3px; min-width: 0; pointer-events: none; }
+  .title { font-size: 14.5px; font-weight: 650; letter-spacing: -0.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .desc { font-size: 12.5px; line-height: 1.4; color: var(--muted); margin: 0; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.8em; }
-  .tags { display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; gap: 6px; min-height: 22px; margin-top: 2px; }
-  .foot { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
-  .foot button { pointer-events: auto; }
-  .ver { font-size: 12.5px; color: var(--muted); }
-  .sm { padding: 7px 20px; }
-  .ins { position: absolute; bottom: 10px; left: 10px; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: var(--inv-text); background: var(--inv-bg); border-radius: 999px; padding: 3px 10px 3px 8px; }
+  .meta { display: flex; align-items: center; gap: 10px; min-width: 0; margin-top: 2px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .dl { display: inline-flex; align-items: center; gap: 4px; }
+  .cats { overflow: hidden; text-overflow: ellipsis; }
+  .act { grid-column: 2; justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 5px 16px; font-size: 13px; }
 </style>

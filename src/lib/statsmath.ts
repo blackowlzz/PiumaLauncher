@@ -106,3 +106,19 @@ export function weekCompare(sessions: SessionLike[], now: number): { current: nu
   }
   return { current, previous, change: previous > 0 ? Math.round(((current - previous) / previous) * 100) : null }
 }
+
+export function byWeekHour(sessions: SessionLike[]): number[][] {
+  const out = Array.from({ length: 7 }, () => Array<number>(24).fill(0))
+  for (const s of sessions) {
+    let at = s.startMs
+    const end = s.startMs + Math.min(s.secs, 86_400) * 1000
+    while (at < end) {
+      const d = new Date(at)
+      const next = new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() + 1).getTime()
+      const until = Math.min(next, end)
+      out[(d.getDay() + 6) % 7][d.getHours()] += (until - at) / 1000
+      at = until
+    }
+  }
+  return out
+}

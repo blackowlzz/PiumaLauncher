@@ -100,17 +100,17 @@
 
 <style>
   .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.62); z-index: 50; }
-  .dialog { position: fixed; z-index: 51; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(500px, calc(100vw - 32px)); max-height: calc(100vh - 48px); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 16px; padding: 22px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 20px; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55); animation: itd-pop 300ms var(--spring) both; }
+  .dialog { position: fixed; z-index: 51; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(500px, calc(100vw - 32px)); max-height: calc(100vh - 48px); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 16px; padding: 22px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55); animation: itd-pop 300ms var(--spring) both; }
   .head { display: flex; align-items: center; gap: 14px; }
-  .icon { width: 48px; height: 48px; flex: none; display: grid; place-items: center; border-radius: 12px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); animation: gopop 420ms var(--spring) 80ms backwards; }
+  .icon { width: 48px; height: 48px; flex: none; display: grid; place-items: center; border-radius: 5px; overflow: hidden; background: var(--surface-2); border: 1px solid transparent; color: var(--muted); animation: gopop 420ms var(--spring) 80ms backwards; }
   .icon img { width: 100%; height: 100%; object-fit: cover; }
   h3 { margin: 0 0 3px; font-size: 18px; font-weight: 650; letter-spacing: -0.03em; overflow-wrap: anywhere; }
   .list { list-style: none; margin: -4px -6px; padding: 4px 6px; display: grid; gap: 6px; overflow: auto; }
   .list li { animation: swapin 360ms var(--spring) calc(var(--n) * 40ms + 60ms) backwards; }
-  .opt { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 8px 12px 8px 8px; border-radius: 12px; border-color: var(--line); }
+  .opt { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 8px 12px 8px 8px; border-radius: 5px; border-color: var(--line); }
   .opt:hover:not(:disabled) { border-color: var(--line-strong); }
   .opt:disabled { color: inherit; opacity: 0.6; }
-  .thumb { position: relative; width: 44px; height: 44px; border-radius: 10px; overflow: hidden; flex: none; }
+  .thumb { position: relative; width: 44px; height: 44px; border-radius: 6px; overflow: hidden; flex: none; }
   .meta { display: grid; min-width: 0; flex: 1; }
   .nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tag { font-size: 10.5px; padding: 1px 8px; white-space: nowrap; }

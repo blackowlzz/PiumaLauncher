@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
 
-  let { skin, size = 400, arrive = true, slim = false, cape = null, turn = false }: { skin: string; size?: number; arrive?: boolean; slim?: boolean; cape?: string | null; turn?: boolean } = $props()
+  let { skin, size = 400, arrive = true, slim = false, cape = null, turn = false, calm = false }: { skin: string; size?: number; arrive?: boolean; slim?: boolean; cape?: string | null; turn?: boolean; calm?: boolean } = $props()
 
   type V3 = [number, number, number]
   type Uv = Record<'f' | 'b' | 'r' | 'l' | 't' | 'o', [number, number]>
@@ -50,6 +50,11 @@
   let atlas: HTMLCanvasElement | null = null
   let capeImg: HTMLImageElement | null = null
   let popAt = 0
+  let redraw = () => {}
+  $effect(() => {
+    void [turn, size]
+    redraw()
+  })
   const W = $derived(Math.round(size * 0.82))
   const H = $derived(size)
   const pointer = { x: 0, y: 0 }
@@ -95,6 +100,7 @@
     const img = new Image()
     img.onload = () => {
       atlas = normalize(img)
+      redraw()
       if (firstSkin) firstSkin = false
       else popAt = performance.now()
     }
@@ -105,11 +111,13 @@
     const src = cape
     if (!src) {
       capeImg = null
+      redraw()
       return
     }
     const img = new Image()
     img.onload = () => {
       capeImg = img
+      redraw()
     }
     img.src = src
   })
@@ -121,13 +129,34 @@
     let raf = 0
     const look = { x: 0, y: 0 }
     let turned = 0
+    let dragged = 0
+    let grab: number | null = null
 
     const move = (e: PointerEvent) => {
       const r = canvas!.getBoundingClientRect()
       pointer.x = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (innerWidth / 2)))
       pointer.y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (innerHeight / 2)))
     }
-    addEventListener('pointermove', move)
+    if (!calm) addEventListener('pointermove', move)
+
+    const node = canvas!
+    const down = (e: PointerEvent) => {
+      grab = e.clientX
+      node.setPointerCapture(e.pointerId)
+    }
+    const drag = (e: PointerEvent) => {
+      if (grab === null) return
+      dragged += (e.clientX - grab) * 0.012
+      grab = e.clientX
+      redraw()
+    }
+    const up = () => (grab = null)
+    if (calm) {
+      node.addEventListener('pointerdown', down)
+      node.addEventListener('pointermove', drag)
+      node.addEventListener('pointerup', up)
+      node.addEventListener('pointercancel', up)
+    }
 
     const sparks = Array.from({ length: 18 }, (_, i) => {
       const a = (i / 18) * Math.PI * 2
@@ -135,7 +164,7 @@
     })
 
     function frame(now: number) {
-      raf = requestAnimationFrame(frame)
+      raf = calm ? 0 : requestAnimationFrame(frame)
       if (!atlas) return
       const dpr = Math.min(2, devicePixelRatio || 1)
       if (canvas!.width !== W * dpr) {
@@ -160,15 +189,16 @@
       }
       const spin = T < 1 ? -540 * (1 - ease) * (Math.PI / 180) : 0
 
-      look.x += (pointer.x - look.x) * 0.08
-      look.y += (pointer.y - look.y) * 0.08
-      const idle = T >= 1 ? 1 : 0
+      turned += ((turn ? Math.PI : 0) - turned) * (calm && reduce ? 1 : 0.12)
+      if (calm && Math.abs((turn ? Math.PI : 0) - turned) > 0.01) redraw()
+      if (!calm) look.x += (pointer.x - look.x) * 0.08
+      if (!calm) look.y += (pointer.y - look.y) * 0.08
+      const idle = T >= 1 && !calm ? 1 : 0
       const bob = Math.sin(t * 1.5) * 0.3 * idle
-      const swing = Math.sin(t * 1.9) * 0.22 * idle
-      const pop = Math.max(0, 1 - (now - popAt) / 260)
+      const swing = calm ? 0.13 : Math.sin(t * 1.9) * 0.22 * idle
+      const pop = calm ? 0 : Math.max(0, 1 - (now - popAt) / 260)
       const popS = 1 + 0.05 * Math.sin(pop * Math.PI)
-      turned += ((turn ? Math.PI : 0) - turned) * 0.12
-      const yaw = (0.34 + look.x * 0.5) * (T >= 1 ? 1 : 0) + spin + turned
+      const yaw = (calm ? 0.52 + dragged : 0.34 + look.x * 0.5) * (T >= 1 ? 1 : 0) + spin + turned
       const pitch = look.y * -0.16 * idle
       const ox = (W * dpr) / 2
       const oy = (H * dpr) / 2 - 2 * s
@@ -189,7 +219,7 @@
 
       type Item = { src: CanvasImageSource; k: number; depth: number; sx: number; sy: number; m: [number, number, number, number, number, number]; fw: number; fh: number; shade: number }
       const items: Item[] = []
-      const headLook = [look.x * 0.5 * idle, look.y * -0.3 * idle]
+      const headLook = calm ? [-0.2, 0.06] : [look.x * 0.5 * idle, look.y * -0.3 * idle]
       const place = (p0: V3, part: Part): V3 => {
         let p: V3 = [p0[0] + part.c[0], p0[1] + part.c[1], p0[2] + (part.z ?? 0)]
         const [px, py] = part.pivot
@@ -262,16 +292,20 @@
         }
       }
     }
+    if (calm) redraw = () => (raf ||= requestAnimationFrame(frame))
     raf = requestAnimationFrame(frame)
     return () => {
+      redraw = () => {}
       cancelAnimationFrame(raf)
       removeEventListener('pointermove', move)
     }
   })
 </script>
 
-<canvas bind:this={canvas} style:width="{W}px" style:height="{H}px" aria-hidden="true"></canvas>
+<canvas bind:this={canvas} class:grab={calm} style:width="{W}px" style:height="{H}px" aria-hidden="true"></canvas>
 
 <style>
   canvas { display: block; }
+  .grab { cursor: grab; touch-action: none; }
+  .grab:active { cursor: grabbing; }
 </style>

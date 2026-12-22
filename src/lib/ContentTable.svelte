@@ -207,6 +207,7 @@
     { id: 'enabled', label: () => t('Enabled') },
     { id: 'disabled', label: () => t('Disabled') },
   ] as const
+  const show = (node: HTMLElement) => node.scrollIntoView({ block: 'nearest' })
 </script>
 
 {#if dragging}
@@ -264,7 +265,7 @@
           <button class="sm" onclick={() => (transfer = transfer === 'copy' ? null : 'copy')} aria-expanded={transfer === 'copy'}>{t('Copy to…')}</button>
           <button class="sm" onclick={() => (transfer = transfer === 'move' ? null : 'move')} disabled={busy} aria-expanded={transfer === 'move'}>{t('Move to…')}</button>
           {#if transfer}
-            <ul class="menu" role="menu" transition:fade={{ duration: 120 }}>
+            <ul class="menu" role="menu" transition:fade={{ duration: 120 }} use:show>
               {#each targets as i (i.id)}
                 <li><button role="menuitem" onclick={() => sendTo(i)}>{i.name}<span class="muted">{i.mcVersion}</span></button></li>
               {:else}
@@ -336,8 +337,8 @@
   .field input { padding-left: 38px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-  .drop { position: fixed; inset: 56px 8px 8px 8px; z-index: 50; display: grid; place-items: center; border: 2px dashed var(--line-strong); border-radius: 20px; background: color-mix(in srgb, var(--surface) 88%, transparent); font-size: 18px; font-weight: 600; pointer-events: none; }
-  .table { border: 1px solid var(--line); border-radius: 20px; overflow: hidden; background: var(--surface); }
+  .drop { position: fixed; inset: 56px 8px 8px 8px; z-index: 50; display: grid; place-items: center; border: 2px dashed var(--line-strong); border-radius: 6px; background: color-mix(in srgb, var(--surface) 88%, transparent); font-size: 18px; font-weight: 600; pointer-events: none; }
+  .table { border: 1px solid transparent; border-radius: 6px; overflow: hidden; background: var(--surface); }
   .th, .tr { display: grid; grid-template-columns: 44px minmax(0, 1.7fr) minmax(0, 1fr) 132px; align-items: center; gap: 12px; padding: 0 18px 0 14px; }
   .th { height: 48px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--muted); }
   .th.sel { display: flex; gap: 8px; color: var(--text); }
@@ -351,7 +352,7 @@
   .chk { display: grid; place-items: center; }
   .chk input { cursor: pointer; }
   .proj { display: flex; align-items: center; gap: 14px; min-width: 0; }
-  .proj img, .ico { width: 42px; height: 42px; border-radius: 12px; flex: none; background: var(--surface-2); object-fit: cover; }
+  .proj img, .ico { width: 42px; height: 42px; border-radius: 5px; flex: none; background: var(--surface-2); object-fit: cover; }
   .ico { display: grid; place-items: center; color: var(--muted); }
   .pt { min-width: 0; }
   .n { font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -363,8 +364,8 @@
   .upd { background: var(--inv-bg); color: var(--inv-text); border-color: var(--inv-bg); }
   .upd:hover:not(:disabled) { background: var(--inv-bg); border-color: var(--inv-bg); opacity: 0.85; }
   .pop { position: relative; display: flex; gap: 8px; }
-  .menu { position: absolute; z-index: 30; top: calc(100% + 8px); right: 0; min-width: 240px; max-height: 280px; overflow: auto; margin: 0; padding: 6px; list-style: none; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45); }
-  .menu button { display: flex; width: 100%; justify-content: space-between; gap: 16px; border-color: transparent; background: transparent; text-align: left; border-radius: 10px; padding: 9px 12px; }
+  .menu { position: absolute; z-index: 30; top: calc(100% + 8px); right: 0; min-width: 240px; max-height: 280px; overflow: auto; margin: 0; padding: 6px; list-style: none; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45); }
+  .menu button { display: flex; width: 100%; justify-content: space-between; gap: 16px; border-color: transparent; background: transparent; text-align: left; border-radius: 6px; padding: 9px 12px; }
   .menu button:hover { background: var(--surface-2); }
   .menu .none { padding: 10px 12px; font-size: 13px; }
   .table { overflow: visible; }

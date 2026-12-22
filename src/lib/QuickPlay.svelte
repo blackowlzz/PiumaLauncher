@@ -80,7 +80,6 @@
   <div class="top">
   <header class="qhead">
     <h1>{t('Quick Play')}</h1>
-    <p class="muted">{t('Jump straight into a world or a server.')}</p>
   </header>
 
   <div class="toolbar">
@@ -144,11 +143,11 @@
 <style>
   .qp { flex: 1; display: flex; flex-direction: column; gap: 22px; margin-bottom: -34px; }
   .qhead { display: grid; gap: 6px; }
-  .resume { display: flex; align-items: center; gap: 18px; padding: 12px 18px 12px 12px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
-  .rcover { position: relative; flex: none; width: 150px; height: 84px; border-radius: 14px; overflow: hidden; display: grid; place-items: center; background: #000; }
+  .resume { display: flex; align-items: center; gap: 18px; padding: 12px 18px 12px 12px; border: 1px solid transparent; border-radius: 6px; background: var(--surface); }
+  .rcover { position: relative; flex: none; width: 150px; height: 84px; border-radius: 6px; overflow: hidden; display: grid; place-items: center; background: #000; }
   .rcover :global(.art) { position: absolute; inset: 0; }
   .rbg { position: absolute; inset: -10%; width: 120%; height: 120%; object-fit: cover; opacity: 0.55; }
-  .ricon { position: relative; width: 52px; height: 52px; border-radius: 10px; image-rendering: pixelated; }
+  .ricon { position: relative; width: 52px; height: 52px; border-radius: 6px; image-rendering: pixelated; }
   .rphoto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .rtxt { flex: 1; min-width: 0; display: grid; gap: 2px; }
   .rname { font-size: 20px; font-weight: 650; letter-spacing: -0.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -163,11 +162,11 @@
   .field input { padding-left: 34px; }
   .sec { display: grid; gap: 14px; }
   .sec[hidden] { display: none; }
-  .dock { position: sticky; bottom: -34px; z-index: 6; align-self: center; margin-top: auto; padding: 5px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--line-strong) 70%, transparent); background: color-mix(in srgb, var(--surface-2) 78%, transparent); -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05); }
+  .dock { position: sticky; bottom: -34px; z-index: 6; align-self: center; margin-top: auto; padding: 5px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--line-strong) 70%, transparent); background: color-mix(in srgb, var(--surface-2) 78%, transparent); -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); box-shadow: 0 4px 10px rgba(0, 0, 0, var(--shade)), inset 0 1px 0 rgba(255, 255, 255, 0.05); }
   .dtabs { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; }
-  .pill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--inv-bg); }
+  .pill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--inv-bg); }
   .pill.glide { transition: transform 420ms cubic-bezier(0.3, 0.8, 0.2, 1), width 420ms cubic-bezier(0.3, 0.8, 0.2, 1); }
-  .dtabs button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 124px; height: 38px; padding: 0 20px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 13.5px; font-weight: 600; transition: color 260ms ease; }
+  .dtabs button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 124px; height: 38px; padding: 0 20px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 13.5px; font-weight: 600; transition: color 260ms ease; }
   .dtabs button:hover:not(:disabled) { color: var(--text); background: transparent; }
   .dtabs button[aria-selected='true'], .dtabs button[aria-selected='true']:hover:not(:disabled) { color: var(--inv-text); }
   @media (max-width: 700px) { .rcover { display: none; } .qp { margin-bottom: 0; } .dock { bottom: -6px; } }

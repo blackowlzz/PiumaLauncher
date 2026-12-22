@@ -297,7 +297,7 @@
   .mark { width: 19px; height: 19px; background: var(--text); -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; flex: none; }
   .nm { font-size: 14px; font-weight: 600; letter-spacing: -0.03em; }
   .inst { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .state { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); border: 1px solid var(--line-strong); border-radius: 999px; padding: 2px 10px; }
+  .state { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); border: 1px solid var(--line-strong); border-radius: 6px; padding: 2px 10px; }
   .state:not(.on):empty { display: none; }
   .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
   .state.on { color: var(--text); }

@@ -77,9 +77,8 @@
 </span>
 
 <style>
-  .ni { position: relative; display: grid; place-items: center; width: 30px; height: 30px; flex: none; color: inherit; transition: transform 360ms var(--spring), filter 320ms ease; }
+  .ni { position: relative; display: grid; place-items: center; width: 30px; height: 30px; flex: none; color: inherit; }
   .ni.bare { width: auto; height: auto; }
-  .ni.active { filter: drop-shadow(0 0 6px rgba(var(--glow), 0.35)); transform: scale(1.08); }
   .dot { position: absolute; top: 2px; right: 1px; width: 8px; height: 8px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 2px var(--bg); animation: dotin 420ms var(--spring) both; }
   @keyframes dotin { from { transform: scale(0); } }
 </style>

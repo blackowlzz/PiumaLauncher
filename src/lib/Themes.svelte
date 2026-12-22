@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte'
   import { t } from './i18n.svelte'
-  import { COLOR_KEYS, PRESETS, activePalette, choosePreset, onAccent, isCustomized, resetTheme, setColor, themes, type ColorKey, type Palette } from './palette.svelte'
+  import { COLOR_KEYS, PRESETS, activePalette, choosePreset, onAccent, isCustomized, previewOf, resetTheme, setColor, themes, type ColorKey } from './palette.svelte'
 
   const labels: Record<ColorKey, () => string> = {
     bg: () => t('Background'),
@@ -16,8 +16,7 @@
     accent: () => t('Play button and highlights'),
   }
 
-  const fallback: Palette = { bg: '#000000', surface: '#0a0a0a', text: '#fafafa', accent: '#fafafa' }
-  const current = $derived(activePalette() ?? fallback)
+  const current = $derived(activePalette() ?? previewOf(themes.preset))
 
   let drafts = $state<Partial<Record<ColorKey, string>>>({})
   function commit(key: ColorKey, value: string) {
@@ -37,7 +36,7 @@
     <h2>{t('Presets')}</h2>
     <div class="presets">
       {#each PRESETS as p}
-        {@const c = p.palette ?? fallback}
+        {@const c = previewOf(p.id)}
         <button class="preset" class:on={themes.preset === p.id} aria-pressed={themes.preset === p.id} onclick={() => choosePreset(p.id)}>
           <span class="mini" style:background={c.bg} style:border-color={c.text + '33'}>
             <span class="side" style:background={c.surface}></span>
@@ -90,26 +89,26 @@
   .gh { display: flex; align-items: center; justify-content: space-between; }
   .gh button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; }
   .presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-  .preset { display: grid; gap: 10px; padding: 10px; border-radius: 16px; background: var(--surface); border-color: var(--line); text-align: left; }
+  .preset { display: grid; gap: 10px; padding: 10px; border-radius: 6px; background: var(--surface); border-color: var(--line); text-align: left; }
   .preset.on { border-color: var(--text); }
-  .mini { display: flex; height: 76px; border-radius: 10px; border: 1px solid; overflow: hidden; }
+  .mini { display: flex; height: 76px; border-radius: 6px; border: 1px solid; overflow: hidden; }
   .side { width: 26%; }
   .body { flex: 1; display: grid; align-content: center; gap: 6px; padding: 0 10px; }
   .ln { height: 5px; width: 70%; border-radius: 3px; }
   .ln.short { width: 45%; }
   .btn { height: 10px; width: 36px; border-radius: 6px; margin-top: 2px; }
   .pn { font-size: 13px; font-weight: 500; }
-  .rows { display: grid; gap: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 6px 14px; }
+  .rows { display: grid; gap: 4px; background: var(--surface); border: 1px solid transparent; border-radius: 6px; padding: 6px 14px; }
   .crow { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }
   .crow:last-child { border-bottom: 0; }
-  .swatch { position: relative; width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--line-strong); overflow: hidden; cursor: pointer; flex: none; display: block; }
+  .swatch { position: relative; width: 38px; height: 38px; border-radius: 5px; border: 1px solid var(--line-strong); overflow: hidden; cursor: pointer; flex: none; display: block; }
   .swatch input { position: absolute; inset: -6px; width: 60px; height: 60px; opacity: 0; cursor: pointer; padding: 0; border: 0; }
   .n { font-weight: 500; }
   .hex { width: 96px; font-family: inherit; font-size: 13px; text-transform: lowercase; padding: 8px 12px; }
-  .preview { border: 1px solid; border-radius: 16px; padding: 18px; }
-  .pcard { border: 1px solid; border-radius: 16px; padding: 16px; display: grid; gap: 4px; justify-items: start; }
+  .preview { border: 1px solid; border-radius: 6px; padding: 18px; }
+  .pcard { border: 1px solid; border-radius: 6px; padding: 16px; display: grid; gap: 4px; justify-items: start; }
   .pt { font-size: 18px; font-weight: 650; letter-spacing: -0.03em; }
   .ps { font-size: 12px; margin-bottom: 10px; }
-  .pb { padding: 8px 20px; border-radius: 999px; font-weight: 600; font-size: 13px; }
+  .pb { padding: 8px 20px; border-radius: 6px; font-weight: 600; font-size: 13px; }
   @media (max-width: 1100px) { .cols { grid-template-columns: minmax(0, 1fr); } }
 </style>

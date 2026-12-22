@@ -3,7 +3,6 @@
   import { api, type SavedServer } from './api'
   import { app, askConfirm, invite, isBusy, notify, play } from './store.svelte'
   import { t } from './i18n.svelte'
-  import { reveal } from './actions'
   import { ping } from './serverstatus.svelte'
   import { copyText, ctx, type MenuItem } from './contextmenu'
   import AddServerModal from './AddServerModal.svelte'
@@ -103,7 +102,7 @@
   </div>
 
   {#if loaded && !servers.length}
-    <div class="empty" use:reveal>
+    <div class="empty">
       <p>{t('No servers yet')}</p>
       <p class="muted small">{instanceId ? t('Servers you add here or in the game show up in this list.') : t('Add a server once and join it from any instance.')}</p>
     </div>
@@ -144,12 +143,12 @@
   .servers { display: grid; gap: 14px; }
   .shead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .shead h2 { margin: 0; display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 18px; font-weight: 600; letter-spacing: -0.03em; }
-  .count { font-size: 12px; font-weight: 500; color: var(--muted); border: 1px solid var(--line-strong); border-radius: 999px; padding: 1px 8px; }
+  .count { font-size: 12px; font-weight: 500; color: var(--muted); border: 1px solid var(--line-strong); border-radius: 6px; padding: 1px 8px; }
   .ctl { gap: 8px; }
   .ctl button { display: inline-flex; align-items: center; gap: 8px; }
   .spin { display: grid; place-items: center; line-height: 0; transform: rotate(var(--r)); transition: transform 700ms var(--spring); }
   .spin :global(svg) { display: block; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 16px; }
   .rowsgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 12px; }
-  .empty { display: grid; justify-items: center; gap: 6px; text-align: center; padding: 34px 20px; border: 1px dashed var(--line-strong); border-radius: 20px; }
+  .empty { display: grid; justify-items: center; gap: 6px; text-align: center; padding: 34px 20px; border: 1px dashed var(--line-strong); border-radius: 6px; }
 </style>

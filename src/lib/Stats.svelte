@@ -5,13 +5,14 @@
   import Cover from './Cover.svelte'
   import LineChart from './LineChart.svelte'
   import Icon from './Icon.svelte'
-  import Sparkline from './Sparkline.svelte'
   import { causes } from './crashinfo'
   import { locale, t } from './i18n.svelte'
-  import { formatDuration, relativeTime } from './meta'
-  import { byHour, byWeekday, perDay, perInstance, streaks, totals, weekCompare } from './statsmath'
-  import { inview, reveal } from './actions'
-  import { app, openInstance, refreshStartup, seconds } from './store.svelte'
+  import { decimal, formatDuration, relativeTime } from './meta'
+  import { byHour, byWeekday, byWeekHour, perDay, perInstance, streaks, totals, weekCompare } from './statsmath'
+  import { inview } from './actions'
+  import { thumb } from './img'
+  import Placeholder from './Placeholder.svelte'
+  import { app, openInstance, photoFor, refreshStartup, seconds } from './store.svelte'
 
   let crashes: CrashEntry[] = $state([])
   let now = $state(Date.now())
@@ -40,14 +41,6 @@
 
   const dayLabel = (ms: number, opts: Intl.DateTimeFormatOptions) => new Date(ms).toLocaleDateString(locale(), opts)
   const days_ = (n: number) => (n === 1 ? t('1 day') : t('{n} days', { n }))
-  const tiles = $derived([
-    { label: t('Last 7 days'), value: sum.week, format: formatDuration },
-    { label: t('Last 30 days'), value: sum.month, format: formatDuration },
-    { label: t('Sessions'), value: sum.count, format: (n: number) => String(Math.round(n)) },
-    { label: t('Average session'), value: sum.average, format: formatDuration },
-    { label: t('Day streak'), value: streak.current, format: (n: number) => days_(Math.round(n)), note: streak.longest > streak.current ? t('best {n}', { n: streak.longest }) : '' },
-  ] as { label: string; value: number; format: (n: number) => string; note?: string }[])
-
   const week = $derived(weekCompare(app.sessions, now))
   const favourite = $derived(rows.find((r) => r.secs > 0) ?? null)
   const share = $derived(favourite && sum.all ? favourite.secs / sum.all : 0)
@@ -55,11 +48,15 @@
   const hours = $derived(byHour(app.sessions))
   const weekPeak = $derived(Math.max(1, ...weekdays))
   const hourPeak = $derived(Math.max(1, ...hours))
+  const grid = $derived(byWeekHour(app.sessions))
+  const cellPeak = $derived(Math.max(1, ...grid.flat()))
+  const level = (v: number) => (v ? Math.ceil(Math.min(1, v / cellPeak) * 4) : 0)
+  const art = $derived(favourite ? (favourite.inst.bannerUrl ?? photoFor(favourite.inst.mcVersion, favourite.inst.name)) : null)
   const weekdayName = (i: number) => new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday: 'short' }).replace('.', '')
   const favouriteDay = $derived(weekdays.some((v) => v > 0) ? new Date(2024, 0, 1 + weekdays.indexOf(weekPeak)).toLocaleDateString(locale(), { weekday: 'long' }) : '')
   const favouriteHour = $derived(hours.some((v) => v > 0) ? hours.indexOf(hourPeak) : null)
 
-  const palette = ['var(--text)', '#9b7bff', '#3ecf6e', '#e5a03d']
+  const palette = ['var(--text)', 'var(--muted)', 'var(--faint)', 'var(--line-strong)']
   const startupSeries = $derived(
     rows
       .filter((r) => (r.startup?.history.length ?? 0) > 1)
@@ -71,7 +68,6 @@
 
 <header class="head">
   <h1>{t('Statistics')}</h1>
-  <p class="muted">{t('How much you play, how fast your instances start and what went wrong.')}</p>
 </header>
 
 {#if !app.sessions.length && !crashes.length}
@@ -84,140 +80,104 @@
   </div>
 {:else}
   <section class="hero">
-    <div class="hcopy">
-      <div class="heyebrow">{t('Total playtime')}</div>
+    <Placeholder big />
+    {#if art}<img data-bare use:thumb={{ src: art, w: 1280 }} alt="" decoding="async" />{/if}
+    <div class="shade"></div>
+    <div class="total">
+      <span class="kicker">{t('Total playtime')}</span>
       <div class="hbig"><Count value={sum.all} format={formatDuration} /></div>
-      <div class="hchips">
+      {#if favourite}
+        <button class="fav" onclick={() => openInstance(favourite.inst.id)}>{t('Most played')}: <b>{favourite.inst.name}</b> · {Math.round(share * 100)}% {t('of your playtime')}</button>
+      {/if}
+    </div>
+    <dl class="facts">
+      <div>
+        <dt>{t('Last 7 days')}</dt>
+        <dd><Count value={sum.week} format={formatDuration} /></dd>
         {#if week.change !== null}
-          <span class="hchip trend" class:up={week.change > 0} class:down={week.change < 0}>{week.change > 0 ? '↑' : week.change < 0 ? '↓' : '='} {Math.abs(week.change)}% {t('vs the previous week')}</span>
+          <dd class="trend" class:up={week.change > 0} class:down={week.change < 0} title={t('vs the previous week')}>{week.change > 0 ? '↑' : week.change < 0 ? '↓' : '='} {Math.abs(week.change)}%</dd>
         {/if}
       </div>
-    </div>
-    <div class="hline">
-      <LineChart bare area height={86} label={t('Playtime over the last 30 days')} series={[{ label: t('Playtime'), color: 'var(--text)', values: days.map((d) => d.secs) }]} labels={days.map((d) => dayLabel(d.day, { weekday: 'long', day: 'numeric', month: 'long' }))} format={(v) => (v >= 60 ? formatDuration(v) : t('No playtime'))} />
-    </div>
-  </section>
-
-  <section class="tiles">
-    {#each tiles as tile, i}
-      <div class="tile" style:--i={i}>
-        <div class="eyebrow">{tile.label}</div>
-        <div class="tv"><Count value={tile.value} format={tile.format} />{#if tile.note}<span class="tn muted small">{tile.note}</span>{/if}</div>
+      <div><dt>{t('Sessions')}</dt><dd><Count value={sum.count} format={(n) => String(Math.round(n))} /></dd></div>
+      <div><dt>{t('Average session')}</dt><dd><Count value={sum.average} format={formatDuration} /></dd></div>
+      <div>
+        <dt>{t('Day streak')}</dt>
+        <dd>{days_(streak.current)}</dd>
+        {#if streak.longest > streak.current}<dd class="trend">{t('best {n}', { n: streak.longest })}</dd>{/if}
       </div>
-    {/each}
+    </dl>
   </section>
 
-  <section class="panel" use:reveal>
-    <div class="phead"><h2><Icon name="chart" size={18} />{t('Last 30 days')}</h2><span class="muted small">{formatDuration(sum.month)}</span></div>
-    <div class="bars month" role="img" aria-label={t('Playtime over the last 30 days')} use:inview>
-      {#each days as d, i}
-        <div class="bcol" title={`${dayLabel(d.day, { weekday: 'long', day: 'numeric', month: 'long' })} · ${d.secs >= 60 ? formatDuration(d.secs) : t('No playtime')}`}>
-          <div class="btrack"><div class="bfill" class:top={d.secs === peak && d.secs > 0} style:--h="{d.secs ? Math.max(4, (d.secs / peak) * 100) : 0}%" style:--i={i}></div></div>
-        </div>
-      {/each}
-    </div>
-    <div class="axis muted small">
-      <span>{dayLabel(days[0].day, { day: 'numeric', month: 'short' })}</span>
-      <span>{dayLabel(days[15].day, { day: 'numeric', month: 'short' })}</span>
-      <span>{t('Today')}</span>
-    </div>
-  </section>
-
-  <div class="trio">
-    {#if favourite}
-      <section class="panel favcard" use:reveal={1} use:inview>
-        <div class="phead"><h2><Icon name="flame" size={18} />{t('Most played')}</h2></div>
-        <div class="ringwrap">
-          <svg viewBox="0 0 120 120" class="ring" aria-hidden="true">
-            <circle class="track" cx="60" cy="60" r="50" pathLength="100" />
-            <circle class="prog" cx="60" cy="60" r="50" pathLength="100" style:--p={Math.round(share * 100)} />
-          </svg>
-          <div class="rc">
-            <span class="pct"><Count value={share * 100} format={(n) => `${Math.round(n)}%`} /></span>
-            <span class="muted small">{t('of your playtime')}</span>
-          </div>
-        </div>
-        <button class="favname" onclick={() => openInstance(favourite.inst.id)}>
-          <span class="fthumb"><Cover inst={favourite.inst} /></span>
-          <span class="fn"><span class="nm">{favourite.inst.name}</span><span class="muted small">{formatDuration(favourite.secs)} · {t('{n} sessions', { n: favourite.count })}</span></span>
+  {#if rows.length}
+    <section class="ranking">
+      <h2><Icon name="grid" size={17} />{t('By instance')}</h2>
+      {#each rows as r, i (r.inst.id)}
+        {@const startup = r.startup?.usualMs ?? r.startup?.lastMs}
+        <button class="rank" class:first={i === 0 && r.secs > 0} onclick={() => openInstance(r.inst.id)}>
+          <span class="pos">{i + 1}</span>
+          <span class="thumb"><Cover inst={r.inst} /></span>
+          <span class="mid">
+            <span class="line1"><span class="nm">{r.inst.name}</span><span class="hrs">{formatDuration(r.secs)}</span></span>
+            <span class="track" use:inview><span class="fill" style:--w="{Math.max(r.secs ? 3 : 0, (r.secs / top) * 100)}%"><Cover inst={r.inst} big /></span></span>
+            <span class="line2">
+              <span>{t('Sessions')}: {r.count}</span>
+              <span>{r.last ? relativeTime(r.last) : t('Never played')}</span>
+              {#if startup}<span class:warn={!!r.startup?.slower}>{t('Startup')}: {seconds(startup)}</span>{/if}
+              {#if r.crashes}<span class="warn">{t('Crashes')}: {r.crashes}</span>{/if}
+            </span>
+          </span>
         </button>
-      </section>
-    {/if}
-    <section class="panel" use:reveal={2}>
-      <div class="phead"><h2><Icon name="clock" size={18} />{t('Days of the week')}</h2>{#if favouriteDay}<span class="muted small">{t('You play most on {day}', { day: favouriteDay })}</span>{/if}</div>
-      <div class="bars week" use:inview>
-        {#each weekdays as v, i}
-          <div class="bcol" title={`${weekdayName(i)} · ${formatDuration(v)}`}>
-            <div class="btrack"><div class="bfill" class:top={v === weekPeak && v > 0} style:--h="{v ? Math.max(4, (v / weekPeak) * 100) : 0}%" style:--i={i}></div></div>
-            <span class="blab">{weekdayName(i)}</span>
+      {/each}
+    </section>
+  {/if}
+
+  <div class="duo">
+    <section class="panel">
+      <div class="phead"><h2><Icon name="chart" size={17} />{t('Last 30 days')}</h2><span class="muted small">{formatDuration(sum.month)}</span></div>
+      <div class="bars" role="img" aria-label={t('Playtime over the last 30 days')} use:inview>
+        {#each days as d, i}
+          <div class="bcol" title={`${dayLabel(d.day, { weekday: 'long', day: 'numeric', month: 'long' })} · ${d.secs >= 60 ? formatDuration(d.secs) : t('No playtime')}`}>
+            <div class="bfill" class:top={d.secs === peak && d.secs > 0} class:none={!d.secs} style:--h="{d.secs ? Math.max(6, (d.secs / peak) * 100) : 0}%" style:--i={i}></div>
           </div>
         {/each}
+      </div>
+      <div class="axis muted small">
+        <span>{dayLabel(days[0].day, { day: 'numeric', month: 'short' })}</span>
+        <span>{t('Today')}</span>
       </div>
     </section>
-    <section class="panel" use:reveal={3}>
-      <div class="phead"><h2><Icon name="sun" size={18} />{t('Time of day')}</h2>{#if favouriteHour !== null}<span class="muted small">{t('Most often around {hour}:00', { hour: favouriteHour })}</span>{/if}</div>
-      <div class="bars hours" use:inview>
-        {#each hours as v, h}
-          <div class="bcol" title={`${h}:00 · ${formatDuration(v)}`}>
-            <div class="btrack"><div class="bfill" class:top={v === hourPeak && v > 0} style:--h="{v ? Math.max(4, (v / hourPeak) * 100) : 0}%" style:--i={h}></div></div>
-            <span class="blab">{h % 6 === 0 ? h : ''}</span>
-          </div>
+
+    <section class="panel">
+      <div class="phead">
+        <h2><Icon name="clock" size={17} />{t('When you play')}</h2>
+        {#if favouriteDay && favouriteHour !== null}<span class="muted small">{t('You play most on {day}', { day: favouriteDay })} · {t('Most often around {hour}:00', { hour: favouriteHour })}</span>{/if}
+      </div>
+      <div class="week" role="img" aria-label={t('When you play')}>
+        {#each grid as line, d}
+          <span class="dname">{weekdayName(d)}</span>
+          {#each line as v, h}
+            <span class="cell l{level(v)}" title={`${weekdayName(d)} ${h}:00 · ${v >= 60 ? formatDuration(v) : t('No playtime')}`}></span>
+          {/each}
         {/each}
+        <span></span>
+        {#each [0, 6, 12, 18] as h}<span class="hname">{h}</span>{/each}
       </div>
     </section>
   </div>
 
   {#if startupSeries.length}
-    <section class="panel" use:reveal>
-      <div class="phead"><h2><Icon name="cpu" size={18} />{t('Startup times')}</h2><span class="muted small">{t('Time from Play to the main menu, launch after launch')}</span></div>
-      <LineChart series={startupSeries} labels={startupLabels} height={170} label={t('Startup times')} format={(v) => `${v.toFixed(1)} s`} />
+    <section class="panel">
+      <div class="phead"><h2><Icon name="cpu" size={17} />{t('Startup times')}</h2><span class="muted small">{t('Time from Play to the main menu, launch after launch')}</span></div>
+      <LineChart series={startupSeries} labels={startupLabels} height={170} label={t('Startup times')} format={(v) => `${decimal(v, 1, 1)} s`} />
       <div class="legend">
         {#each startupSeries as s}<span><span class="sw" style:background={s.color}></span>{s.label}</span>{/each}
       </div>
     </section>
   {/if}
 
-  {#if rows.length}
-    <section class="panel" use:reveal>
-      <div class="phead"><h2><Icon name="grid" size={18} />{t('By instance')}</h2></div>
-      <div class="table">
-        <div class="tr th muted small">
-          <span>{t('Instance')}</span>
-          <span>{t('Playtime')}</span>
-          <span class="c">{t('Sessions')}</span>
-          <span>{t('Startup')}</span>
-          <span class="c">{t('Crashes')}</span>
-        </div>
-        {#each rows as r (r.inst.id)}
-          <button class="tr row" onclick={() => openInstance(r.inst.id)}>
-            <span class="who">
-              <span class="thumb"><Cover inst={r.inst} /></span>
-              <span class="wn">
-                <span class="nm">{r.inst.name}</span>
-                <span class="muted small">{r.last ? relativeTime(r.last) : t('Never played')}</span>
-              </span>
-            </span>
-            <span class="time">
-              <span>{formatDuration(r.secs)}</span>
-              <span class="meter"><span style:--w="{(r.secs / top) * 100}%"></span></span>
-            </span>
-            <span class="c">{r.count}</span>
-            <span class="start">
-              {#if r.startup?.usualMs ?? r.startup?.lastMs}
-                <span class:warn={!!r.startup?.slower}>{seconds((r.startup?.usualMs ?? r.startup?.lastMs)!)}</span>
-                {#if (r.startup?.history.length ?? 0) > 1}<span class="spark"><Sparkline values={r.startup!.history.map((ms) => ms / 1000)} limit={0} height={26} /></span>{/if}
-              {:else}<span class="muted">—</span>{/if}
-            </span>
-            <span class="c" class:warn={r.crashes > 0}>{r.crashes}</span>
-          </button>
-        {/each}
-      </div>
-    </section>
-  {/if}
-
-  <section class="panel" use:reveal>
-    <div class="phead"><h2><Icon name="flame" size={18} />{t('Recent crashes')}</h2><span class="muted small">{crashes.length}</span></div>
-    {#if crashes.length}
+  {#if crashes.length}
+    <section class="panel">
+      <div class="phead"><h2><Icon name="flame" size={17} />{t('Recent crashes')}</h2><span class="muted small">{crashes.length}</span></div>
       <ul class="crashes">
         {#each crashes.slice(0, 12) as c}
           <li>
@@ -230,91 +190,79 @@
           </li>
         {/each}
       </ul>
-    {:else}
-      <p class="muted small">{t('No crashes recorded. Great!')}</p>
-    {/if}
-  </section>
+    </section>
+  {/if}
 {/if}
 
 <style>
-  .head p { margin-top: 6px; }
   .empty { display: flex; align-items: center; gap: 18px; padding: 26px; }
   .et { font-weight: 600; font-size: 16px; margin-bottom: 4px; }
-  .hero { position: relative; display: grid; align-content: space-between; gap: 18px; min-height: 250px; padding: 28px 32px 0; border-radius: 20px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); animation: heroin 700ms var(--spring) backwards; }
-  @keyframes heroin { from { opacity: 0; transform: translateY(14px) scale(0.99); } }
-  .heyebrow { font-size: 13px; color: var(--muted); animation: swapin 500ms var(--spring) 150ms backwards; }
-  .hbig { font-size: clamp(44px, 6vw, 72px); font-weight: 700; letter-spacing: -0.055em; line-height: 1; margin-top: 6px; animation: swapin 600ms var(--spring) 250ms backwards; }
-  .hchips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-  .hchip { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 13px; border-radius: 999px; font-size: 13px; background: var(--surface-2); border: 1px solid var(--line-strong); animation: swapin 500ms var(--spring) backwards; }
-  .hchip:nth-child(1) { animation-delay: 380ms; }
-  .hchip:nth-child(2) { animation-delay: 460ms; }
-  .hchip:nth-child(3) { animation-delay: 540ms; }
-  .hchip.trend { padding: 0 4px; background: none; border-color: transparent; color: var(--muted); }
-  .trend.up { color: #2fbf63; }
-  .trend.down { color: #e5484d; }
-  .hline { margin: 0 -32px; }
-  .favcard { display: grid; gap: 14px; align-content: start; }
-  .ringwrap { position: relative; width: 170px; height: 170px; justify-self: center; }
-  .ring { width: 100%; height: 100%; transform: rotate(-90deg); }
-  .ring circle { fill: none; stroke-width: 10; }
-  .track { stroke: var(--line); }
-  .prog { stroke: var(--inv-bg); stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset 1600ms cubic-bezier(0.3, 0.7, 0.2, 1) 200ms; }
-  .favcard:global(.seen) .prog { stroke-dashoffset: calc(100 - var(--p)); }
-  .rc { position: absolute; inset: 22px; display: grid; place-content: center; justify-items: center; text-align: center; gap: 2px; }
-  .rc .small { max-width: 92px; font-size: 11.5px; line-height: 1.3; }
-  .pct { font-size: 30px; font-weight: 700; letter-spacing: -0.04em; }
-  .favname { display: flex; align-items: center; gap: 12px; text-align: left; padding: 8px; border-radius: 14px; border-color: var(--line); }
-  .fthumb { position: relative; width: 42px; height: 42px; flex: none; border-radius: 10px; overflow: hidden; display: grid; place-items: center; }
-  .fn { display: grid; min-width: 0; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
-  .tile { padding: 16px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); animation: tilein 520ms var(--spring) calc(var(--i) * 60ms) backwards; }
-  @keyframes tilein { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
-  .tv { margin-top: 6px; font-size: 24px; font-weight: 650; letter-spacing: -0.04em; }
-  .tn { margin-left: 8px; font-size: 12px; font-weight: 500; letter-spacing: 0; }
+  h2 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 15px; font-weight: 700; color: var(--text); }
+
+  .hero { position: relative; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px; min-height: 300px; padding: 24px 28px; overflow: hidden; border-radius: 6px; background: #14151a; color: #fff; }
+  .hero > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .shade { position: absolute; inset: 0; background: linear-gradient(to top, rgba(8, 9, 12, 0.96), rgba(8, 9, 12, 0.35)); }
+  .total { position: relative; display: grid; justify-items: start; gap: 4px; min-width: 0; }
+  .kicker { padding: 3px 9px; font-size: 12px; font-weight: 700; background: rgba(8, 9, 12, 0.7); border-radius: 3px; }
+  .hbig { font-size: clamp(52px, 8vw, 92px); font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+  .fav { padding: 0; font-size: 14px; text-align: left; color: rgba(255, 255, 255, 0.86); background: transparent; }
+  .fav:hover:not(:disabled) { background: transparent; text-decoration: underline; }
+  .facts { position: relative; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+  .facts > div { display: grid; align-content: start; gap: 2px; min-width: 108px; padding: 10px 14px; background: rgba(8, 9, 12, 0.72); border-radius: 4px; }
+  dt { font-size: 12px; color: rgba(255, 255, 255, 0.72); }
+  dd { margin: 0; font-size: 22px; font-weight: 800; }
+  .trend { font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, 0.72); }
+  .trend.up { color: #6fe06a; }
+  .trend.down { color: #ff7b80; }
+
+  .ranking { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .ranking h2 { margin-bottom: 2px; }
+  .rank { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 16px 12px 12px; text-align: left; background: var(--surface); }
+  .rank:hover:not(:disabled) { background: var(--surface-2); }
+  .rank:active:not(:disabled) { transform: none; }
+  .pos { width: 34px; flex: none; text-align: center; font-size: 24px; font-weight: 800; color: var(--faint); }
+  .first .pos { color: var(--inv-bg); }
+  .thumb { position: relative; width: 56px; height: 56px; flex: none; overflow: hidden; border-radius: 4px; }
+  .mid { display: grid; flex: 1; min-width: 0; gap: 6px; }
+  .line1 { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .nm { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hrs { flex: none; font-size: 18px; font-weight: 800; }
+  .track { display: block; height: 22px; overflow: hidden; background: var(--bg); border-radius: 3px; }
+  .fill { position: relative; display: block; width: var(--w); height: 100%; overflow: hidden; border-radius: 3px; transform-origin: left; transform: scaleX(0); transition: transform 700ms var(--spring) 120ms; }
+  .track:global(.seen) .fill { transform: none; }
+  .line2 { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 12.5px; color: var(--muted); }
+  .warn { color: #e5a03d; }
+
+  .duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  .duo .panel { display: flex; flex-direction: column; min-width: 0; }
   .phead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
-  .phead h2 { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; color: var(--text); }
-  .axis { display: flex; justify-content: space-between; margin-top: 8px; }
-  .trio { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1.3fr); gap: 16px; }
-  .bars { display: grid; gap: 6px; height: 130px; align-items: end; }
-  .bars.week { grid-template-columns: repeat(7, minmax(0, 1fr)); }
-  .bars.month { grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 4px; height: 180px; }
-  .bars.month .bcol { grid-template-rows: 1fr; }
-  .bars.month .bfill { border-radius: 4px; transition-delay: calc(var(--i) * 14ms + 150ms), 0s; }
-  .bars.hours { grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 3px; }
-  .bcol { display: grid; grid-template-rows: 1fr auto; gap: 6px; height: 100%; cursor: default; }
-  .btrack { display: flex; align-items: flex-end; height: 100%; }
-  .bfill { width: 100%; height: var(--h); min-height: 2px; border-radius: 5px; background: var(--faint); transform-origin: bottom; transform: scaleY(0); transition: transform 900ms var(--spring) calc(var(--i) * 35ms + 150ms), background var(--ease); }
+  .bars { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); flex: 1; gap: 3px; min-height: 150px; }
+  .bcol { display: flex; align-items: flex-end; }
+  .bfill { width: 100%; height: var(--h); background: var(--muted); -webkit-mask: repeating-linear-gradient(to top, #000 0 8px, transparent 8px 10px); mask: repeating-linear-gradient(to top, #000 0 8px, transparent 8px 10px); transform-origin: bottom; transform: scaleY(0); transition: transform 700ms var(--spring) calc(var(--i) * 18ms); }
+  .bfill.none { height: 8px; background: var(--surface-2); }
   .bars:global(.seen) .bfill { transform: none; }
   .bfill.top { background: var(--inv-bg); }
   .bcol:hover .bfill { background: var(--text); }
-  .blab { font-size: 11px; color: var(--muted); text-align: center; text-transform: capitalize; min-height: 14px; }
+  .axis { display: flex; justify-content: space-between; margin-top: 8px; }
+  .week { display: grid; grid-template-columns: auto repeat(24, minmax(0, 1fr)); gap: 3px; align-items: center; }
+  .dname { padding-right: 6px; font-size: 11px; color: var(--muted); text-transform: capitalize; }
+  .cell { aspect-ratio: 1; border-radius: 1px; background: var(--surface-2); }
+  .cell.l1 { background: color-mix(in srgb, var(--inv-bg) 35%, var(--surface-2)); }
+  .cell.l2 { background: color-mix(in srgb, var(--inv-bg) 58%, var(--surface-2)); }
+  .cell.l3 { background: color-mix(in srgb, var(--inv-bg) 80%, var(--surface-2)); }
+  .cell.l4 { background: var(--inv-bg); }
+  .hname { grid-column: span 6; font-size: 11px; color: var(--muted); }
+
   .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; font-size: 13px; }
   .legend > span { display: inline-flex; align-items: center; gap: 7px; }
-  .sw { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-  .table { display: grid; }
-  .tr { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.6fr) 80px minmax(0, 1.3fr) 70px; gap: 16px; align-items: center; padding: 10px 8px; }
-  .th { padding-top: 0; }
-  .row { width: 100%; text-align: left; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; }
-  .row:hover:not(:disabled) { background: var(--surface-2); border-color: var(--line); }
-  .c { text-align: center; }
-  .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
-  .thumb { position: relative; width: 40px; height: 40px; flex: none; border-radius: 10px; overflow: hidden; display: grid; place-items: center; }
-  .wn { display: grid; min-width: 0; }
-  .nm { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .time { display: grid; gap: 6px; }
-  .meter { height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; }
-  .meter span { display: block; width: var(--w); height: 100%; background: var(--text); border-radius: 4px; }
-  .start { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .spark { flex: 1; min-width: 40px; max-width: 120px; opacity: 0.8; }
-  .warn { color: #e5a03d; }
+  .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
   .crashes { list-style: none; margin: 0; padding: 0; display: grid; }
   .crashes li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
   .crashes li:first-child { border-top: 0; padding-top: 0; }
   .crashes .grow { display: grid; gap: 2px; min-width: 0; }
   .ct { font-weight: 500; }
-  .cdot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #e5484d; }
+  .cdot { width: 8px; height: 8px; flex: none; border-radius: 2px; background: #e5484d; }
   .sm { padding: 5px 12px; font-size: 13px; }
-  @media (max-width: 1150px) { .trio { grid-template-columns: 1fr 1fr; } .favcard { grid-column: 1 / -1; } }
-  @media (max-width: 760px) { .trio { grid-template-columns: 1fr; } }
-  @media (max-width: 900px) { .tr { grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) 60px minmax(0, 1fr) 50px; gap: 10px; } }
+  @media (max-width: 1100px) { .duo { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 700px) { .pos { display: none; } }
 </style>

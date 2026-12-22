@@ -1,38 +1,100 @@
 <script lang="ts">
-  import { thumb } from './img'
-  import Art from './Art.svelte'
   import Cover from './Cover.svelte'
-  import Count from './Count.svelte'
   import Icon from './Icon.svelte'
+  import InstancePicker from './InstancePicker.svelte'
+  import NavIcon from './NavIcon.svelte'
+  import NewInstanceModal from './NewInstanceModal.svelte'
+  import Placeholder from './Placeholder.svelte'
+  import SkinViewer from './SkinViewer.svelte'
+  import { api, type Instance, type ProjectHit, type RecentWorld, type SavedServer } from './api'
   import { ctx } from './contextmenu'
   import { instanceItems } from './instanceMenu'
-  import ProjectCard from './ProjectCard.svelte'
-  import Strip from './Strip.svelte'
-  import { reveal } from './actions'
-  import { locale, t } from './i18n.svelte'
-  import { onMount } from 'svelte'
-  import { activeAccount, app, installOrOpenPack, packBusy, packHasUpdate, packInstance, isBusy, openInstance, openProject, play, playInfo, playedTodaySecs, refreshEffective, refreshStartup, seconds, selectedInstance, stop, weeklyPlaytime } from './store.svelte'
-  import { formatDuration, loaderNames, profileName } from './meta'
+  import { thumb } from './img'
+  import { locale, stageText, t } from './i18n.svelte'
+  import { formatDuration, formatMemory, loaderNames, relativeTime } from './meta'
+  import { opensWorlds, ping, pingOf } from './serverstatus.svelte'
+  import { makeSkin } from './skin'
+  import { ensureSkin, skinOf } from './skins.svelte'
+  import { activeAccount, app, installProject, instanceJob, isBusy, isInstalled, jobPercent, jobStatus, openInstance, openProject, packBusy, packInstance, photoFor, play, playInfo, playedTodaySecs, selectedInstance, stop } from './store.svelte'
 
-  const inst = $derived(selectedInstance())
-  const game = $derived(inst ? app.games[inst.id] : undefined)
-  const running = $derived(game?.state === 'running')
-  const samples = $derived(inst ? (app.stats[inst.id] ?? []) : [])
-  const eff = $derived(inst ? app.effective[inst.id] : undefined)
-  const ram = $derived(running && samples.length ? samples[samples.length - 1] : null)
-  $effect(() => {
-    if (!inst) return
-    void [inst.customPerformance, inst.memoryMaxMb, inst.flagProfile, app.settings.autoOptimize, app.settings.defaultMemoryMaxMb, app.settings.defaultFlagProfile, running]
-    refreshEffective(inst.id)
-  })
-  const startup = $derived(inst ? app.startup[inst.id] : undefined)
-  $effect(() => {
-    if (inst?.id) refreshStartup(inst.id)
-  })
-  function openLimits() {
-    app.section = 'playtime'
-    app.page = 'settings'
+  const account = $derived(activeAccount())
+  const ranked = $derived(
+    app.instances
+      .map((i) => ({ inst: i, ...playInfo(i.id) }))
+      .sort((a, b) => b.last - a.last || a.inst.name.localeCompare(b.inst.name)),
+  )
+  const chosen = $derived(selectedInstance() ?? ranked[0]?.inst ?? null)
+  const rows = $derived(ranked.length > 1 ? ranked.filter((r) => r.inst.id !== chosen?.id).slice(0, 3) : ranked)
+
+  function progress(i: Instance) {
+    const game = app.games[i.id]
+    const job = instanceJob(i.id)
+    const preparing = game?.state === 'preparing' ? game : null
+    if (!job && !preparing) return null
+    const percent = job ? jobPercent(job) : preparing && preparing.total > 0 ? Math.round((preparing.done / preparing.total) * 100) : null
+    const label = job ? jobStatus(job) : preparing?.stage ? stageText(preparing.stage) : t('Preparing…')
+    return { percent, label }
   }
+  const ramOf = (id: string) => (app.games[id]?.state === 'running' ? app.stats[id]?.at(-1) : undefined)
+
+  const compact = (n: number) => new Intl.NumberFormat(locale(), { notation: 'compact' }).format(n)
+  const releases = $derived(app.versions.filter((v) => v.kind === 'release').slice(0, 4))
+  const latest = $derived(releases[0]?.id)
+  const offers = $derived(app.featured.filter((h) => h.bannerUrl && !packInstance(h.projectId)))
+  const promoted = $derived(offers.slice(0, 4))
+  const packs = $derived(app.featured.filter((h) => app.instances.length || !promoted.includes(h)).slice(0, 6))
+
+  type Slide = { key: string; art: string | null; thumb: string | null; inst?: Instance; last?: number; hit?: ProjectHit; version?: string }
+  const slides = $derived.by(() => {
+    const out: Slide[] = []
+    if (chosen) {
+      const art = chosen.bannerUrl ?? photoFor(chosen.mcVersion, chosen.name)
+      out.push({ key: chosen.id, art, thumb: art, inst: chosen, last: playInfo(chosen.id).last })
+    }
+    if (!chosen) for (const hit of promoted) out.push({ key: hit.projectId, art: hit.bannerUrl, thumb: hit.bannerUrl, hit })
+    if (!out.length && latest) out.push({ key: latest, art: photoFor(latest, latest), thumb: null, version: latest })
+    return out
+  })
+  let picked = $state(0)
+  let hovering = $state(false)
+  const current = $derived(slides.length ? Math.min(picked, slides.length - 1) : 0)
+  const slide = $derived(slides[current])
+  $effect(() => {
+    if (slides.length < 2 || hovering) return
+    if (document.documentElement.hasAttribute('data-reduce') || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const id = setTimeout(() => (picked = (current + 1) % slides.length), 8000)
+    return () => clearTimeout(id)
+  })
+
+  $effect(() => {
+    if (account) void ensureSkin(account.name)
+  })
+  const entry = $derived(account ? skinOf(account.name) : undefined)
+  const skin = $derived(entry?.state === 'ready' ? entry.png : makeSkin(account?.name ?? 'Steve'))
+  const slim = $derived(entry?.state === 'ready' ? entry.slim : false)
+
+  let creating: string | null = $state(null)
+
+  let worlds: RecentWorld[] = $state([])
+  let servers: SavedServer[] = $state([])
+  $effect(() => {
+    void app.sessions
+    void app.instances
+    api.recentWorlds(3).then((w) => (worlds = w)).catch(() => (worlds = []))
+    api.listServers().then((s) => (servers = s.slice(0, 4))).catch(() => (servers = []))
+  })
+  $effect(() => {
+    for (const s of servers) ping(s.address)
+  })
+  const instOf = (id: string) => app.instances.find((i) => i.id === id)
+  const known = $derived(worlds.filter((w) => instOf(w.instanceId)))
+  function resume(w: RecentWorld) {
+    const i = instOf(w.instanceId)
+    if (!i) return
+    void play(i.id, opensWorlds(i.mcVersion) ? { kind: 'world', folder: w.folder } : undefined)
+  }
+  const join = (s: SavedServer) => (app.joining = { name: s.name, address: s.address, icon: s.icon, instances: s.instances })
+
   let today = $state(0)
   $effect(() => {
     void app.sessions
@@ -41,287 +103,305 @@
     const id = setInterval(() => (today = playedTodaySecs()), 30_000)
     return () => clearInterval(id)
   })
-  const shownInstances = $derived(
-    app.instances
-      .map((i) => ({ inst: i, last: playInfo(i.id).last }))
-      .sort((a, b) => b.last - a.last || a.inst.name.localeCompare(b.inst.name))
-      .slice(0, 4),
-  )
-  const tiles = $derived(
-    app.instances
-      .filter((i) => i.id !== inst?.id)
-      .map((i) => ({ inst: i, last: playInfo(i.id).last }))
-      .sort((a, b) => b.last - a.last || a.inst.name.localeCompare(b.inst.name))
-      .slice(0, 4),
-  )
-  const account = $derived(activeAccount())
-  const week = $derived(weeklyPlaytime())
-  const weekTotal = $derived(week.reduce((n, d) => n + d.secs, 0))
-  const weekMax = $derived(Math.max(1, ...week.map((d) => d.secs)))
-  const dayName = (d: Date) => d.toLocaleDateString(locale(), { weekday: 'short' }).replace('.', '')
-  const isToday = (d: Date) => d.toDateString() === new Date().toDateString()
-  const weekAvg = $derived(weekTotal / 7)
   const limitSecs = $derived(app.settings.dailyLimitMinutes * 60)
-  const words = $derived((inst?.name ?? t('Your Minecraft, lightweight.')).split(/\s+/))
-
-  const slides = $derived(app.featured.filter((h) => h.bannerUrl).slice(0, 6))
-  let slideIdx = $state(0)
-  const current = $derived(slides.length ? slides[slideIdx % slides.length] : null)
-  const shown = $derived.by(() => {
-    const n = slides.length
-    if (!n) return []
-    const cur = slideIdx % n
-    const prev = (((slideIdx - 1) % n) + n) % n
-    return slides.map((h, i) => ({ h, i })).filter(({ i }) => i === cur || i === prev)
-  })
-  let ready = $state<Record<string, boolean>>({})
-  function slide(node: HTMLImageElement, id: string) {
-    const show = () => requestAnimationFrame(() => requestAnimationFrame(() => (ready[id] = true)))
-    if (node.complete && node.naturalWidth) show()
-    else node.addEventListener('load', show, { once: true })
-    return { destroy: () => delete ready[id] }
+  function openLimits() {
+    app.section = 'playtime'
+    app.page = 'settings'
   }
-  onMount(() => {
-    const id = setInterval(() => {
-      if (!document.hidden) slideIdx++
-    }, 6500)
-    return () => clearInterval(id)
-  })
 </script>
 
 <div class="home">
-  <section class="hero" class:photo={!!inst?.bannerUrl || (!inst && slides.length > 0)}>
-    <div class="bg">
-      {#if inst}
-        <Cover {inst} big />
-      {:else if slides.length}
-        {#each shown as { h, i } (h.projectId)}
-          <img class="slide" class:on={i === slideIdx % slides.length && ready[h.projectId]} use:thumb={{ src: h.bannerUrl ?? '', w: 1280 }} alt="" decoding="async" use:slide={h.projectId} />
-        {/each}
+  <div class="main">
+    <section class="hero" aria-label={slide?.inst?.name ?? t('Popular modpacks')} onpointerenter={() => (hovering = true)} onpointerleave={() => (hovering = false)}>
+      {#if slide}
+        {#key slide.key}
+          <div class="art">
+            <Placeholder big />
+            {#if slide.art}<img data-bare use:thumb={{ src: slide.art, w: 1280 }} alt="" decoding="async" />{/if}
+          </div>
+        {/key}
       {:else}
-        <Art seed="piuma" />
+        <div class="art"><Placeholder big /></div>
       {/if}
-      <div class="scrim"></div>
-    </div>
-    <div class="copy">
-      {#if !inst}<p class="greet" use:reveal>{t('Welcome')}{account ? `, ${account.name}` : ''}</p>{/if}
-      {#key inst?.id ?? 'none'}
-        <h1 class="title" aria-label={words.join(' ')}>
-          {#each words as w, i}<span class="w" aria-hidden="true"><span style:--i={i}>{w}</span></span>{' '}{/each}
-        </h1>
-      {/key}
+      <div class="shade"></div>
 
-      {#if inst}
-        <ul class="facts" use:reveal={3}>
-          <li><Icon name="box" size={16} />Minecraft {inst.mcVersion}</li>
-          {#if inst.loader !== 'vanilla'}<li><Icon name="wrench" size={16} />{loaderNames[inst.loader]}</li>{/if}
-          <li><Icon name="cpu" size={16} />{eff?.memoryMaxMb ?? inst.memoryMaxMb} MB · {profileName(eff?.flagProfile ?? inst.flagProfile)}</li>
-          {#if startup?.usualMs ?? startup?.lastMs}<li><Icon name="clock" size={16} />{t('Starts in about {time}', { time: seconds((startup?.usualMs ?? startup?.lastMs)!) })}</li>{/if}
-          {#if ram !== null}<li class="live"><span class="dot"></span>{t('RAM in use: {ram} MB', { ram })}</li>{/if}
-          {#if app.packUpdates[inst.id]}<li><button class="updlink" onclick={() => openInstance(inst.id)}><Icon name="download" size={14} />{t('Update available')}: {app.packUpdates[inst.id].versionNumber}</button></li>{/if}
-        </ul>
-        <div class="cta" use:reveal={4}>
-          <button class="big glass" onclick={() => openInstance(inst.id)}><Icon name="settings" size={16} />{t('Manage instance')}</button>
-        </div>
-      {:else}
-        <p class="lead" use:reveal={3}>{t('Create an instance or install a modpack: the launcher downloads the right Java for you.')}</p>
-        <div class="cta" use:reveal={4}>
-          <button class="primary big" onclick={() => (app.page = 'library')}>{t('Create an instance')}</button>
-          <button class="big glass" onclick={() => (app.page = 'explore')}>{t('Browse modpacks')}</button>
-        </div>
-      {/if}
-    </div>
-    {#if !inst && current}
-      <div class="credit" use:reveal={5}>
-        <div class="ct">{current.title}</div>
-        <div class="cb">{t('by {author}', { author: current.author })}</div>
-        <div class="row">
-          <button class="glass" onclick={() => installOrOpenPack(current.projectId, undefined, current.latestMc, current.title)} disabled={packBusy(current.projectId)}>
-            {packBusy(current.projectId) ? t('Installing…') : packHasUpdate(current.projectId) ? t('Update') : packInstance(current.projectId) ? t('Installed') : t('Install')}
-          </button>
-          <button class="glass" onclick={() => openProject(current)}>{t('Details')}</button>
-        </div>
-      </div>
-    {/if}
-  </section>
-
-  {#if shownInstances.length}
-  <div class="duo" class:solo={!tiles.length}>
-    {#if tiles.length}
-    <section class="block" use:reveal={1}>
-      <div class="shead">
-        <h2>{t('Your instances')}</h2>
-        <button class="ghost more link" onclick={() => (app.page = 'library')}>{t('View all')} →</button>
-      </div>
-      <div class="panel tiles">
-        {#each tiles as { inst: i } (i.id)}
-          {@const g = app.games[i.id]}
-          {@const secs = playInfo(i.id).secs}
-          <div class="tile" role="button" tabindex="0" title={i.name} onclick={() => (app.selectedId = i.id)} ondblclick={() => openInstance(i.id)} onkeydown={(e) => e.key === 'Enter' && (app.selectedId = i.id)} use:ctx={() => instanceItems(i)}>
-            <div class="tcover"><Cover inst={i} /></div>
-            <span class="tshade"></span>
-            {#if g?.state === 'running'}<span class="tlive"><span class="dot"></span>{t('Running')}</span>{/if}
-            <div class="tinfo">
-              <span class="tname">{i.name}</span>
-              <span class="tmeta">{i.mcVersion}{i.loader !== 'vanilla' ? ` · ${loaderNames[i.loader]}` : ''}{secs >= 60 ? ` · ${formatDuration(secs)}` : ''}</span>
-            </div>
-            {#if g?.state === 'running'}
-              <button class="tplay" onclick={(e) => (e.stopPropagation(), stop(i.id))} aria-label={t('Stop')} title={t('Stop')}><Icon name="x" size={16} /></button>
+      <div class="info" use:ctx={() => (slide?.inst ? instanceItems(slide.inst) : [])}>
+        {#if slide?.inst}
+          {@const i = slide.inst}
+          {@const state = app.games[i.id]?.state}
+          {@const work = progress(i)}
+          <span class="kicker">{slide.last ? `${t('Last played')} · ${relativeTime(slide.last)}` : loaderNames[i.loader]}</span>
+          <h1>{i.name}</h1>
+          <p>{work ? `${work.label}${work.percent !== null ? ` · ${work.percent}%` : ''}` : `${loaderNames[i.loader]} ${i.mcVersion}`}</p>
+          <div class="acts">
+            {#if state === 'running'}
+              <button class="big stop" onclick={() => stop(i.id)}>{t('Stop')}</button>
             {:else}
-              <button class="tplay" onclick={(e) => (e.stopPropagation(), play(i.id))} disabled={isBusy(i.id)} aria-label={t('Play')} title={t('Play')}><Icon name="play" size={16} /></button>
+              <button class="primary big" onclick={() => play(i.id)} disabled={isBusy(i.id) || !account}>
+                {#if state === 'preparing'}{t('Preparing…')}{:else}<Icon name="playfill" size={20} />{t('Play')}{/if}
+              </button>
+            {/if}
+            {#if app.instances.length > 1}<InstancePicker />{/if}
+            <button class="big glass" onclick={() => openInstance(i.id)} title={t('Manage instance')} aria-label={t('Manage instance')}><Icon name="settings" size={20} /></button>
+            {#if app.packUpdates[i.id]}
+              <button class="big glass" onclick={() => openInstance(i.id)} title={app.packUpdates[i.id].versionNumber}><Icon name="download" size={18} />{t('Update available')}</button>
             {/if}
           </div>
-        {/each}
+        {:else if slide?.hit}
+          {@const h = slide.hit}
+          <span class="kicker">{t('Popular modpacks')} · {t('{n} downloads', { n: compact(h.downloads) })}</span>
+          <h1>{h.title}</h1>
+          <p>{h.description}</p>
+          <div class="acts">
+            <button class="primary big" onclick={() => installProject(h, 'modpack')} disabled={packBusy(h.projectId)}>
+              {#if packBusy(h.projectId)}{t('Installing…')}{:else}<Icon name="download" size={19} />{t('Install')}{/if}
+            </button>
+            <button class="big glass" onclick={() => openProject(h)}>{t('Details')}</button>
+          </div>
+        {:else}
+          <h1>{slide?.version ? `Minecraft ${slide.version}` : t('No instances yet.')}</h1>
+          <p>{t('Create an instance or install a modpack: the launcher downloads the right Java for you.')}</p>
+          <div class="acts">
+            <button class="primary big" onclick={() => (creating = slide?.version ?? '')}>{t('Create an instance')}</button>
+            <button class="big glass" onclick={() => (app.page = 'explore')}>{t('Browse modpacks')}</button>
+          </div>
+        {/if}
       </div>
+
+      {#if slides.length > 1}
+        <div class="picks">
+          {#each slides as s, n (s.key)}
+            {@const name = s.hit?.title ?? ''}
+            <button class="pick" class:on={n === current} onclick={() => (picked = n)} title={name} aria-label={name} aria-pressed={n === current}>
+              {#if s.thumb}<img data-bare use:thumb={{ src: s.thumb, w: 160 }} alt="" decoding="async" />{/if}
+            </button>
+          {/each}
+        </div>
+      {/if}
     </section>
-    {/if}
 
-    {@render playtime()}
-  </div>
-  {/if}
+    {#if rows.length}
+      <header class="bar">
+        <h2><Icon name="clock" size={17} />{t('Last played')}</h2>
+        {#if limitSecs > 0}<button class="limit" onclick={openLimits}>{t('Today')}: {formatDuration(today)} / {formatDuration(limitSecs)}</button>{/if}
+        <button class="small" onclick={() => (app.page = 'library')}><Icon name="layout" size={14} />{t('Library')}</button>
+        <button class="small" onclick={() => (creating = '')}><Icon name="plus" size={14} />{t('New instance')}</button>
+      </header>
 
-  {#if app.featured.length}{@render popular()}{/if}
-</div>
-
-{#snippet popular()}
-  <Strip icon="flame" title={t('Popular modpacks')} action={t('View all')} onAction={() => (app.page = 'explore')}>
-    {#each app.featured as h, n (h.projectId)}
-      <div use:reveal={n}>
-        <ProjectCard hit={h} busy={packBusy(h.projectId)} disabled={packBusy(h.projectId)} installed={!!packInstance(h.projectId)} update={packHasUpdate(h.projectId)} onInstall={() => installOrOpenPack(h.projectId, undefined, h.latestMc, h.title)} onOpen={() => openProject(h)} />
-      </div>
-    {/each}
-  </Strip>
-{/snippet}
-
-{#snippet playtime()}
-  <section class="block" use:reveal={2}>
-    <div class="shead"><h2><Icon name="clock" size={20} />{t('Playtime')}</h2><span class="muted small">{t('Last 7 days')}</span></div>
-    <div class="panel play p2">
-      <div class="phead">
-        <div class="total"><Count value={weekTotal} format={(n) => formatDuration(n)} /></div>
-        <span class="muted small">{weekAvg >= 60 ? t('{time} a day on average', { time: formatDuration(weekAvg) }) : t('No games in the last 7 days')}</span>
-      </div>
-      <div class="bars" role="img" aria-label={t('Playtime over the last 7 days')}>
-        {#each week as d, i}
-          <div class="bar" class:today={isToday(d.date)} class:l={i < 2} class:r={i > 4}>
-            <div class="col"><div class="fill" style:--h="{d.secs ? Math.max(6, (d.secs / weekMax) * 100) : 0}%" style:--i={i}></div></div>
-            <span class="lab">{dayName(d.date)}</span>
-            <span class="tip" role="tooltip"><span class="td">{d.date.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'short' })}</span><span class="tv">{d.secs ? formatDuration(d.secs) : t('No playtime')}</span></span>
+      <div class="list">
+        {#each rows as { inst: i, last } (i.id)}
+          {@const state = app.games[i.id]?.state}
+          {@const work = progress(i)}
+          {@const ram = ramOf(i.id)}
+          <div class="row" class:running={state === 'running'} use:ctx={() => instanceItems(i)}>
+            <button class="open" onclick={() => openInstance(i.id)} aria-label={t('Open {name}', { name: i.name })}>
+              <span class="icon"><Cover inst={i} /></span>
+              <span class="txt">
+                <span class="name">{i.name}</span>
+                <span class="meta">
+                  {#if work}
+                    {work.label}{work.percent !== null ? ` · ${work.percent}%` : ''}
+                  {:else}
+                    {loaderNames[i.loader]} {i.mcVersion} · {state === 'running' ? t('Running') : !isInstalled(i.mcVersion) ? t('To install') : last ? relativeTime(last) : t('Never played')}{#if ram !== undefined} · {t('RAM in use: {ram}', { ram: formatMemory(ram) })}{/if}
+                  {/if}
+                </span>
+              </span>
+            </button>
+            {#if app.packUpdates[i.id]}
+              <button class="upd" onclick={() => openInstance(i.id)} title="{t('Update available')}: {app.packUpdates[i.id].versionNumber}"><Icon name="download" size={14} /><span>{t('Update available')}</span></button>
+            {/if}
+            {#if state === 'running'}
+              <button class="playbtn stop" onclick={() => stop(i.id)}>{t('Stop')}</button>
+            {:else}
+              <button class="primary playbtn" onclick={() => play(i.id)} disabled={isBusy(i.id) || !account}>
+                {#if state === 'preparing'}{t('Preparing…')}{:else}<Icon name="playfill" size={16} />{t('Play')}{/if}
+              </button>
+            {/if}
+            <button class="gear" onclick={() => openInstance(i.id)} title={t('Manage instance')} aria-label={t('Manage instance')}><Icon name="settings" size={18} /></button>
+            {#if work}<div class="line" class:indeterminate={work.percent === null}><div style:width={work.percent !== null ? `${work.percent}%` : undefined}></div></div>{/if}
           </div>
         {/each}
       </div>
-      <div class="foot">
-        <div class="row tl">
-          <span class="muted">{t('Today')}</span>
-          <span class="tnum">{formatDuration(today)}{#if limitSecs > 0}<span class="muted"> / {formatDuration(limitSecs)}</span>{/if}</span>
-          <span class="grow"></span>
-          <button class="link" onclick={openLimits}>{t('Breaks and limits')}<Icon name="chevron" size={12} /></button>
-        </div>
-        {#if limitSecs > 0}<div class="line"><div style:width="{Math.min(100, (today / limitSecs) * 100)}%"></div></div>{/if}
+    {/if}
+
+    {#if packs.length}
+      <header class="bar">
+        <h2><Icon name="layout" size={17} />{t('Popular modpacks')}</h2>
+        <button class="small" onclick={() => (app.page = 'explore')}>{t('Browse modpacks')}</button>
+      </header>
+      <div class="packs">
+        {#each packs as h (h.projectId)}
+          {@const mine = packInstance(h.projectId)}
+          {@const busy = packBusy(h.projectId)}
+          <article class="pack">
+            <button class="cover" onclick={() => openProject(h)} aria-label={t('Open {name}', { name: h.title })}>
+              <Placeholder />
+              {#if h.bannerUrl ?? h.iconUrl}<img data-bare use:thumb={{ src: (h.bannerUrl ?? h.iconUrl)!, w: 480 }} alt="" decoding="async" />{/if}
+            </button>
+            <div class="pinfo">
+              <span class="picon">{#if h.iconUrl}<img data-bare use:thumb={{ src: h.iconUrl, w: 96 }} alt="" decoding="async" />{:else}<Placeholder />{/if}</span>
+              <span class="txt"><span class="n">{h.title}</span><span class="meta">{t('{n} downloads', { n: compact(h.downloads) })}</span></span>
+              <button class="get" class:primary={!mine} onclick={() => installProject(h, 'modpack')} disabled={busy} title={busy ? t('Installing…') : mine ? t('Installed') : t('Install')} aria-label={busy ? t('Installing…') : mine ? t('Installed') : t('Install')}>
+                <Icon name={mine ? 'check' : 'download'} size={17} />
+              </button>
+            </div>
+          </article>
+        {/each}
       </div>
-    </div>
-  </section>
-{/snippet}
+    {/if}
+
+    {#if releases.length}
+      <header class="bar"><h2><Icon name="map" size={17} />{t('Minecraft versions')}</h2></header>
+      <div class="versions">
+        {#each releases as v (v.id)}
+          {@const art = photoFor(v.id, v.id)}
+          <button class="ver" onclick={() => (creating = v.id)} title={t('New instance')}>
+            {#if art}<img data-bare use:thumb={{ src: art, w: 480 }} alt="" decoding="async" />{/if}
+            <span class="vtxt"><span class="vn">{v.id}</span><span class="va"><Icon name="plus" size={13} />{t('New instance')}</span></span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+  </div>
+
+  <aside class="side">
+    <section class="panel player">
+      <SkinViewer {skin} {slim} size={220} arrive={false} calm />
+      <span class="pname">{account?.name ?? 'Steve'}</span>
+      <button class="wide" onclick={() => (app.page = 'wardrobe')}><NavIcon name="shirt" size={15} bare />{t('Wardrobe')}</button>
+    </section>
+
+    <section class="panel">
+      <header><h2><Icon name="server" size={16} />{t('Servers')}</h2></header>
+      {#each servers as s (s.address)}
+        {@const p = pingOf(s.address)}
+        {@const st = p?.state === 'online' ? p.status : null}
+        <button class="item" onclick={() => join(s)} disabled={!app.instances.length || !account} title={t('Join')}>
+          <span class="pic">{#if st?.favicon ?? s.icon}<img src={st?.favicon ?? s.icon} alt="" />{:else}<Placeholder />{/if}</span>
+          <span class="txt"><span class="n">{s.name}</span><span class="meta">{#if st}<span class="dot"></span>{st.online.toLocaleString(locale())} / {st.max.toLocaleString(locale())}{:else if p?.state === 'offline'}{t('Offline or unreachable')}{:else}{s.address}{/if}</span></span>
+          <span class="go"><Icon name="playfill" size={12} /></span>
+        </button>
+      {/each}
+      <button class="wide" onclick={() => (app.page = 'servers')}><Icon name="plus" size={14} />{t('Add a server')}</button>
+    </section>
+
+    {#if known.length}
+      <section class="panel">
+        <header><h2><Icon name="map" size={16} />{t('Worlds')}</h2></header>
+        {#each known as w (w.instanceId + w.folder)}
+          {@const i = instOf(w.instanceId)!}
+          <button class="item" onclick={() => resume(w)} disabled={isBusy(w.instanceId) || !account} title={t('Play')}>
+            <span class="pic">{#if w.icon}<img src={w.icon} alt="" />{:else}<Cover inst={i} />{/if}</span>
+            <span class="txt"><span class="n">{w.name}</span><span class="meta">{i.name} · {relativeTime(w.modifiedMs)}</span></span>
+            <span class="go"><Icon name="playfill" size={12} /></span>
+          </button>
+        {/each}
+      </section>
+    {/if}
+  </aside>
+</div>
+
+{#if creating !== null}<NewInstanceModal initial={creating} onClose={() => (creating = null)} />{/if}
 
 <style>
-  .home { display: flex; flex-direction: column; gap: 22px; width: 100%; max-width: 1400px; margin: 0 auto; }
-  .hero { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; min-height: 300px; padding: 40px 44px; border-radius: 20px; overflow: hidden; border: 1px solid var(--line); flex: none; color: #fff; isolation: isolate; }
-  .bg { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: #000; }
-  .slide { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1600ms ease; }
-  .slide.on { opacity: 1; }
-  .credit { position: relative; align-self: flex-end; display: grid; gap: 2px; justify-items: end; text-align: right; }
-  .ct { font-size: 15px; font-weight: 600; letter-spacing: -0.02em; }
-  .cb { font-size: 12px; opacity: 0.7; margin-bottom: 10px; }
-  .scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.45) 50%, rgba(0, 0, 0, 0.05) 100%), linear-gradient(to top, rgba(0, 0, 0, 0.6), transparent 50%); }
-  .hero:not(.photo) .scrim { background: linear-gradient(90deg, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0.25) 50%, transparent 100%); }
-  .hero :global(.art) { background: #000; color: #fff; --fade: #000; --glow: 255, 255, 255; }
-  .greet { font-size: 15px; font-weight: 500; color: rgba(255, 255, 255, 0.8); }
-  .title { font-size: clamp(36px, 4.4vw, 60px); font-weight: 650; letter-spacing: -0.04em; line-height: 1.05; }
-  .hero .facts { color: rgba(255, 255, 255, 0.85); }
-  .hero .live { color: #fff; }
-  .hero .dot { background: #fff; }
-  .hero button { --text: #fff; --line-strong: rgba(255, 255, 255, 0.35); --faint: rgba(255, 255, 255, 0.6); }
-  .hero button.primary { --text: #000; background: #fff; color: #000; border-color: #fff; }
-  .hero button.primary:hover:not(:disabled) { background: #fff; border-color: #fff; }
-  .glass { background: rgba(255, 255, 255, 0.1); color: #fff; backdrop-filter: blur(6px); }
-  .glass:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); }
-  .copy { display: grid; gap: 14px; max-width: 760px; min-width: 0; align-content: end; }
-  .w { display: inline-block; overflow: hidden; vertical-align: top; padding: 0 0.04em 0.12em 0; margin-bottom: -0.12em; }
-  .w > span { display: inline-block; transform: translateY(108%); animation: up 950ms var(--spring) forwards; animation-delay: calc(var(--i) * 90ms + 120ms); }
-  @keyframes up { to { transform: none; } }
-  .facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 22px; color: var(--muted); font-size: 14px; }
-  .facts li { display: inline-flex; align-items: center; gap: 8px; }
-  .updlink { display: inline-flex; align-items: center; gap: 7px; padding: 3px 12px; font-size: 13px; color: #fff; background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.35); }
-  .live { display: inline-flex; align-items: center; gap: 8px; color: var(--text); }
-  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text); animation: pulse 1.4s infinite; }
-  @keyframes pulse { 50% { opacity: 0.25; } }
-  .lead { font-size: 15px; max-width: 460px; line-height: 1.5; color: rgba(255, 255, 255, 0.75); }
-  .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 4px; }
-  .cta button { display: inline-flex; align-items: center; gap: 9px; }
-  .cta .big { padding: 12px 30px; }
-  .cta .primary:not(:disabled)::after { animation: glint 5s ease-in-out 2s infinite; }
-  .cta .primary:not(:disabled):hover::after { animation: none; }
-  @keyframes glint { 0%, 70% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
+  .home { display: grid; grid-template-columns: minmax(0, 1fr) 296px; gap: 12px; align-items: start; padding: 4px 12px 16px 4px; }
+  .main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; container: homemain / inline-size; }
 
-  .duo.solo { grid-template-columns: minmax(0, 320px); }
-  .duo { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; }
-  .block { display: flex; flex-direction: column; min-width: 0; }
-  .block > .panel { flex: 1; }
-  .shead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 38px; margin-bottom: 14px; }
-  .shead h2 { margin: 0; display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 18px; font-weight: 600; letter-spacing: -0.03em; }
-  .play { display: flex; flex-direction: column; }
-  .play .bars { flex: 1; min-height: 110px; }
-  .play .bar { grid-template-rows: minmax(0, 1fr) auto; }
-  .play .col { height: 100%; }
-  .more.link { padding: 4px 6px; font-size: 13px; color: var(--muted); border-color: transparent; }
-  .more.link:hover:not(:disabled) { color: var(--text); background: transparent; border-color: transparent; }
-  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 10px; }
-  .tile:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
-  .tile { position: relative; height: 128px; border-radius: 14px; overflow: hidden; cursor: pointer; isolation: isolate; outline: none; }
-  .tcover { position: absolute; inset: 0; z-index: -2; display: grid; transition: transform 700ms var(--spring); }
-  .tcover :global(img), .tcover :global(.art) { width: 100%; height: 100%; object-fit: cover; }
-  .tile:hover .tcover { transform: scale(1.04); }
-  .tshade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0.1) 65%); }
-  .tile::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); pointer-events: none; transition: box-shadow 200ms ease; }
-  .tile:focus-visible::after { box-shadow: inset 0 0 0 2px #fff; }
-  .tinfo { position: absolute; left: 14px; right: 60px; bottom: 12px; display: grid; gap: 2px; color: #fff; }
-  .tname { font-weight: 650; font-size: 15px; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tmeta { font-size: 12px; color: rgba(255, 255, 255, 0.75); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tlive { position: absolute; top: 10px; left: 10px; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 11.5px; color: #fff; background: rgba(0, 0, 0, 0.55); }
-  .tlive .dot { background: #3ecf6e; }
-  .tplay { position: absolute; right: 12px; bottom: 12px; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border-radius: 50%; border: 0; background: #fff; color: #000; opacity: 0; transform: translateY(4px); transition: opacity 160ms ease, transform 260ms var(--spring); }
-  .tplay:hover:not(:disabled) { background: #fff; border-color: transparent; }
-  .tile:hover .tplay, .tile:focus-within .tplay { opacity: 1; transform: none; }
-  .panel { border-radius: 16px; }
-  .total { font-size: 34px; font-weight: 650; letter-spacing: -0.05em; }
-  .bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; margin-top: 14px; }
-  .bar { position: relative; display: grid; gap: 6px; justify-items: center; cursor: default; }
-  .bar:hover .fill { background: var(--inv-bg); }
-  .bar:hover .lab { color: var(--text); }
-  .tip { position: absolute; bottom: calc(100% + 8px); left: 50%; z-index: 5; display: grid; gap: 1px; white-space: nowrap; padding: 7px 11px; border-radius: 10px; background: var(--inv-bg); color: var(--inv-text); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); opacity: 0; visibility: hidden; transform: translate(-50%, 4px); pointer-events: none; transition: opacity 140ms ease, transform 180ms var(--spring), visibility 0s linear 180ms; }
-  .bar.l .tip { left: 0; transform: translate(0, 4px); }
-  .bar.r .tip { left: auto; right: 0; transform: translate(0, 4px); }
-  .bar:hover .tip { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition-delay: 0s; }
-  .bar.l:hover .tip, .bar.r:hover .tip { transform: none; }
-  .td { font-size: 11px; opacity: 0.7; text-transform: capitalize; }
-  .tv { font-size: 13px; font-weight: 650; }
-  .col { height: 84px; width: 100%; display: flex; align-items: flex-end; border-radius: 6px; overflow: hidden; }
-  .fill { width: 100%; height: var(--h); background: var(--faint); border-radius: 5px; transform-origin: bottom; animation: grow 900ms var(--spring) both; animation-delay: calc(var(--i) * 60ms + 300ms); }
-  @keyframes grow { from { transform: scaleY(0); } }
-  .bar.today .fill { background: var(--inv-bg); }
-  .lab { font-size: 11px; color: var(--muted); text-transform: capitalize; }
-  .bar.today .lab { color: var(--text); }
-  .foot { display: grid; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; }
-  .tl { gap: 8px; }
-  .phead { display: grid; gap: 2px; }
-  .p2 .col { background: var(--surface-2); }
-  .p2 .bars { margin-top: 18px; }
-  .p2 .foot { margin-top: 16px; }
-  .tnum { font-weight: 600; font-variant-numeric: tabular-nums; }
-  .link { display: inline-flex; align-items: center; gap: 4px; padding: 0; font-size: 12px; color: var(--muted); background: transparent; border: 0; border-radius: 0; }
-  .link:hover:not(:disabled) { color: var(--text); background: transparent; border-color: transparent; }
+  .hero { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; height: clamp(280px, 54cqh, 440px); padding: 24px 28px; border-radius: 6px; background: #14151a; color: #fff; }
+  .art { position: absolute; inset: 0; overflow: hidden; border-radius: 6px; animation: fade 420ms ease backwards; }
+  @keyframes fade { from { opacity: 0; } }
+  .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .shade { position: absolute; inset: 0; border-radius: 6px; background: linear-gradient(to top, rgba(8, 9, 12, 0.94), rgba(8, 9, 12, 0.25) 62%, rgba(8, 9, 12, 0.05)), linear-gradient(to right, rgba(8, 9, 12, 0.65), transparent 65%); }
+  .info { position: relative; display: grid; justify-items: start; gap: 6px; max-width: 540px; min-width: 0; }
+  .kicker { padding: 3px 9px; font-size: 12px; font-weight: 700; background: rgba(8, 9, 12, 0.7); border-radius: 3px; }
+  h1 { margin: 0; max-width: 100%; font-size: clamp(30px, 4.2vw, 50px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.08; color: #fff; overflow-wrap: anywhere; }
+  .info p { margin: 0; font-size: 14.5px; line-height: 1.45; color: rgba(255, 255, 255, 0.86); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .big { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-width: 150px; height: 56px; padding: 0 22px; font-size: 17px; font-weight: 800; }
+  .glass { min-width: 56px; padding: 0 18px; font-size: 14px; font-weight: 700; background: rgba(8, 9, 12, 0.72); color: #fff; }
+  .glass:hover:not(:disabled) { background: rgba(8, 9, 12, 0.95); }
+  .picks { position: relative; display: flex; flex: none; gap: 6px; }
+  .pick { position: relative; width: 66px; height: 42px; padding: 0; overflow: hidden; border: 2px solid rgba(255, 255, 255, 0.22); border-radius: 4px; background: #14151a; }
+  .pick img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.6; }
+  .pick.on { border-color: #fff; }
+  .pick.on img, .pick:hover img { opacity: 1; }
 
+  .bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 700; color: var(--text); }
+  .bar h2 { margin-right: auto; }
+  .small { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; font-size: 13px; font-weight: 600; }
+  .limit { padding: 4px 8px; font-size: 12.5px; color: var(--muted); background: transparent; }
 
-  @media (max-width: 1150px) { .duo { grid-template-columns: minmax(0, 1fr); } }
-  @media (max-width: 900px) { .credit { display: none; } .hero { min-height: 260px; } }
+  .list { display: grid; gap: 8px; }
+  .row { position: relative; display: flex; align-items: center; gap: 8px; padding: 10px 12px 10px 10px; overflow: hidden; background: var(--surface); border: 2px solid transparent; border-radius: 6px; }
+  .row.running { border-color: var(--inv-bg); }
+  .open { display: flex; flex: 1; min-width: 0; align-items: center; gap: 14px; padding: 0; text-align: left; background: transparent; }
+  .open:hover:not(:disabled) { background: transparent; }
+  .open:hover .name { text-decoration: underline; }
+  .open:active:not(:disabled) { transform: none; }
+  .icon { position: relative; width: 52px; height: 52px; flex: none; overflow: hidden; border-radius: 4px; }
+  .txt { display: grid; gap: 2px; flex: 1; min-width: 0; text-align: left; }
+  .name { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .upd { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; font-size: 12.5px; font-weight: 600; }
+  .playbtn { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px; min-width: 124px; height: 44px; font-size: 15px; font-weight: 700; }
+  .stop { background: #c2373c; color: #fff; box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.28); }
+  .stop:hover:not(:disabled) { background: #cf454a; }
+  .gear { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; }
+  .row .line { position: absolute; left: 0; right: 0; bottom: 0; }
+
+  .packs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .pack { display: grid; grid-template-columns: minmax(0, 1fr); overflow: hidden; background: var(--surface); border-radius: 6px; }
+  .cover { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; overflow: hidden; border: 0; border-radius: 0; }
+  .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .cover:hover img { filter: brightness(1.15); }
+  .pinfo { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px; }
+  .picon { position: relative; width: 38px; height: 38px; flex: none; overflow: hidden; border-radius: 4px; }
+  .picon img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .get { display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; }
+
+  .versions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .ver, .ver:hover:not(:disabled) { background: #14151a; color: #fff; }
+  .ver { position: relative; display: flex; align-items: flex-end; height: 120px; padding: 10px 12px; overflow: hidden; text-align: left; }
+  .ver img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .ver:hover img { filter: brightness(1.15); }
+  .ver::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(8, 9, 12, 0.9), rgba(8, 9, 12, 0) 85%); }
+  .vtxt { position: relative; z-index: 1; display: grid; gap: 2px; min-width: 0; }
+  .vn { font-size: 19px; font-weight: 800; }
+  .va { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
+
+  .side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; min-width: 0; }
+  .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 12px 10px 10px; background: var(--surface); border-radius: 6px; }
+  .panel header { padding: 0 4px 6px; }
+  .player { justify-items: center; }
+  .pname { max-width: 100%; font-size: 17px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .player .wide { justify-self: stretch; }
+  .item { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px; text-align: left; background: transparent; }
+  .item:disabled { color: var(--text); }
+  .item:hover:not(:disabled) { background: var(--surface-2); }
+  .pic { position: relative; width: 38px; height: 38px; flex: none; overflow: hidden; border-radius: 4px; }
+  .pic img { width: 100%; height: 100%; object-fit: cover; display: block; image-rendering: pixelated; }
+  .n { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 1px; background: #4ec752; }
+  .go { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 4px; background: var(--surface-2); }
+  .item:hover:not(:disabled) .go { background: var(--inv-bg); color: var(--inv-text); }
+  .wide { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 4px; font-size: 13px; font-weight: 600; }
+
+  @container homemain (max-width: 560px) {
+    .versions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  @container homemain (max-width: 760px) {
+    .packs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .hero { flex-direction: column; align-items: flex-start; justify-content: flex-end; padding: 16px; }
+    .picks { position: absolute; top: 12px; right: 12px; }
+    .pick { width: 46px; height: 30px; }
+  }
+
+  @media (max-width: 1040px) {
+    .home { grid-template-columns: minmax(0, 1fr); }
+    .side { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+    .player { display: none; }
+    .upd span { display: none; }
+  }
 </style>
