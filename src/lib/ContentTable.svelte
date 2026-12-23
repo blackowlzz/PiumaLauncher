@@ -20,6 +20,7 @@
   let kind: ContentKind = $state('mods')
   let entries: ContentEntry[] = $state([])
   let checking = $state(false)
+  let listed = $state('')
   let query = $state('')
   let sortBy = $state('name-asc')
   let filter: 'all' | 'enabled' | 'disabled' | 'updates' = $state('all')
@@ -34,8 +35,10 @@
   async function load() {
     const my = ++token
     selected = {}
+    const key = `${inst.id}/${kind}`
     const files = await modrinth.listContent(inst.id, kind).catch(() => [])
     if (my !== token) return
+    listed = key
     entries = files.map((f) => ({ ...f, project: null, version: null, update: null }))
     checking = files.length > 0
     modrinth
@@ -292,12 +295,14 @@
         <div class="proj">
           {#if e.project?.iconUrl}
             <img use:thumb={{ src: e.project.iconUrl, w: 96 }} alt="" width="42" height="42" decoding="async" />
+          {:else if checking && !e.project}
+            <span class="skel ico"></span>
           {:else}
             <span class="ico"><Icon name="file" size={20} /></span>
           {/if}
           <div class="pt">
             <div class="n">{title(e)}</div>
-            <div class="d">{e.project ? e.project.description : t('Uploaded')}</div>
+            {#if checking && !e.project}<span class="skel sk-line"></span>{:else}<div class="d">{e.project ? e.project.description : t('Uploaded')}</div>{/if}
           </div>
         </div>
 
@@ -322,7 +327,17 @@
         </div>
       </div>
     {:else}
-      <div class="empty muted">{entries.length ? t('Nothing matches your search.') : t('Nothing installed.')}</div>
+      {#if listed !== `${inst.id}/${kind}`}
+        {#each Array(4) as _}
+          <div class="tr">
+            <span></span>
+            <div class="proj"><span class="skel ico"></span><div class="pt"><span class="skel sk-line t"></span><span class="skel sk-line"></span></div></div>
+            <span class="skel sk-line v"></span>
+          </div>
+        {/each}
+      {:else}
+        <div class="empty muted">{entries.length ? t('Nothing matches your search.') : t('Nothing installed.')}</div>
+      {/if}
     {/each}
   </div>
 {/if}
@@ -371,5 +386,8 @@
   .table { overflow: visible; }
   .sm { padding: 6px 14px; font-size: 13px; }
   .empty { padding: 36px 18px; text-align: center; }
+  .sk-line { width: min(300px, 80%); height: 10px; margin: 4px 0; }
+  .sk-line.t { width: 150px; height: 12px; }
+  .sk-line.v { width: 80px; }
   @media (max-width: 900px) { .th, .tr { grid-template-columns: 40px minmax(0, 1fr) auto; } .ver, .th span:nth-child(3) { display: none; } }
 </style>

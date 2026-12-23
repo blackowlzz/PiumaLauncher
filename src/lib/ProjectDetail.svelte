@@ -27,6 +27,7 @@
   let failure = $state<string | null>(null)
   let loading = $state(true)
   let page = $state<ProjectPage | null>(null)
+  let pageFailed = $state(false)
   let versionId = $state<string | undefined>(undefined)
   let kind: PackFile['kind'] = $state('mod')
   let query = $state('')
@@ -105,9 +106,14 @@
     return { destroy: () => node.removeEventListener('click', onClick) }
   }
 
+  function loadPage() {
+    pageFailed = false
+    modrinth.projectPage(hit.projectId).then((p) => (page = p)).catch(() => (pageFailed = true))
+  }
+
   onMount(() => {
     if (isModpack) load()
-    modrinth.projectPage(hit.projectId).then((p) => (page = p)).catch(() => {})
+    loadPage()
     closeBtn?.focus()
     return () => token++
   })
@@ -197,9 +203,15 @@
     <div class="swap">
     {#if tab === 'contents'}
       {#if loading}
-        <div class="state">
-          <div class="line indeterminate"><div></div></div>
-          <p class="muted">{t('Reading the modpack…')}</p>
+        <p class="muted small" role="status">{t('Reading the modpack…')}</p>
+        <div class="table" aria-hidden="true">
+          {#each Array(6) as _}
+            <div class="tr">
+              <span class="skel ico"></span>
+              <div class="pt"><span class="skel sk-line t"></span><span class="skel sk-line"></span></div>
+              <div class="ver"><span class="skel sk-line end"></span></div>
+            </div>
+          {/each}
         </div>
       {:else if failure}
         <div class="state">
@@ -245,8 +257,12 @@
     {:else if tab === 'about'}
       {#if page}
         <div class="md" use:links>{@html body}</div>
+      {:else if pageFailed}
+        <div class="state"><p class="muted">{t('Nothing here.')}</p><button onclick={loadPage}>{t('Retry')}</button></div>
       {:else}
-        <div class="state"><p class="muted">{t('Loading…')}</p></div>
+        <div class="sk-text" role="status" aria-label={t('Loading…')}>
+          {#each [35, 92, 98, 84, 60, 0, 28, 95, 88, 72] as w}<span class="skel sk-line" class:gap={!w} style:width="{w}%"></span>{/each}
+        </div>
       {/if}
     {:else if tab === 'versions'}
       {#if page}
@@ -285,8 +301,18 @@
             </div>
           {/each}
         </div>
+      {:else if pageFailed}
+        <div class="state"><p class="muted">{t('Nothing here.')}</p><button onclick={loadPage}>{t('Retry')}</button></div>
       {:else}
-        <div class="state"><p class="muted">{t('Loading…')}</p></div>
+        <div class="table" role="status" aria-label={t('Loading…')}>
+          {#each Array(6) as _}
+            <div class="tr vrow">
+              <div class="pt"><span class="skel sk-line t"></span><span class="skel sk-line"></span></div>
+              <div class="ver"><span class="skel sk-line end"></span></div>
+              <span class="skel sk-act"></span>
+            </div>
+          {/each}
+        </div>
       {/if}
     {:else if page?.gallery.length}
       <div class="gallery">
@@ -346,7 +372,12 @@
   @keyframes rowin { from { opacity: 0; transform: translateY(10px); } }
   @keyframes swap { from { opacity: 0; transform: translateY(8px); } }
   .state { display: grid; gap: 14px; justify-items: center; padding: 48px 0; text-align: center; }
-  .state .line { width: min(260px, 60%); }
+  .sk-line { height: 11px; margin: 4px 0; width: min(340px, 85%); }
+  .sk-line.t { width: 160px; height: 13px; }
+  .sk-line.end { width: 80px; margin-left: auto; }
+  .sk-line.gap { visibility: hidden; }
+  .sk-text { display: grid; gap: 4px; }
+  .sk-act { width: 80px; height: 30px; }
   .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .search { min-width: 200px; }
   .field { position: relative; display: block; }

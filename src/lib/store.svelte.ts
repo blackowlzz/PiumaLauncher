@@ -60,6 +60,7 @@ export const app = $state({
   stats: {} as Record<string, number[]>,
   effective: {} as Record<string, EffectiveLaunch>,
   featured: [] as ProjectHit[],
+  featuredPending: true,
   sessions: [] as Session[],
   installedVersions: [] as string[],
   packUpdates: {} as Record<string, PackUpdate>,
@@ -164,6 +165,7 @@ export async function init() {
     .search({ query: '', projectType: 'modpack', loaders: [], categories: [], sort: 'downloads', offset: 0 })
     .then((r) => (app.featured = r.hits.slice(0, 10)))
     .catch(() => {})
+    .finally(() => (app.featuredPending = false))
 }
 
 async function listenToBackend() {

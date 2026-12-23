@@ -1,5 +1,6 @@
 <script lang="ts">
   import SkinViewer from './SkinViewer.svelte'
+  import SkinSkeleton from './SkinSkeleton.svelte'
   import Icon from './Icon.svelte'
   import { api, type Wardrobe } from './api'
   import { t } from './i18n.svelte'
@@ -11,6 +12,7 @@
   const premium = $derived(app.accounts.accounts.filter((a) => a.kind === 'microsoft'))
   const player = $derived(activeAccount()?.name ?? 'Steve')
   const playerSkin = $derived(skinOf(player))
+  const pending = $derived(!playerSkin || playerSkin.state === 'loading')
   $effect(() => {
     if (premium.length === 0) void ensureSkin(player)
   })
@@ -144,7 +146,11 @@
 {#if premium.length === 0}
   <div class="wrap">
     <section class="stage">
-      <SkinViewer skin={playerSkin?.state === 'ready' ? playerSkin.png : makeSkin(player)} slim={playerSkin?.state === 'ready' && playerSkin.slim} arrive={false} size={340} calm />
+      {#if pending}
+        <SkinSkeleton size={340} />
+      {:else}
+        <SkinViewer skin={playerSkin?.state === 'ready' ? playerSkin.png : makeSkin(player)} slim={playerSkin?.state === 'ready' && playerSkin.slim} arrive={false} size={340} calm />
+      {/if}
     </section>
     <div class="panel pitch">
       <Icon name="feather" size={26} />
@@ -165,11 +171,29 @@
 
 {#if premium.length > 0}
 {#if loading}
-  <p class="muted">{t('Loading…')}</p>
+  <div class="wrap" role="status" aria-label={t('Loading…')}>
+    <section class="stage">
+      <SkinSkeleton size={380} />
+      <span class="skel sk-seg"></span>
+    </section>
+    <div class="side">
+      <section class="box">
+        <h2>{t('Skin')}</h2>
+        <span class="skel sk-text"></span>
+        <span class="skel sk-btn"></span>
+      </section>
+      <section class="box">
+        <h2>{t('Cape')}</h2>
+        <div class="capes">
+          {#each Array(3) as _}<span class="skel sk-cape"></span>{/each}
+        </div>
+      </section>
+    </div>
+  </div>
 {:else if !data}
   <p class="muted">{t('Could not load the skin and cape of this account.')}</p>
 {:else}
-  <div class="wrap">
+  <div class="wrap ready">
     <section class="stage">
       {#if shown}
         <SkinViewer skin={shown.png} slim={shown.slim} cape={activeCape?.png ?? null} turn={back} arrive={false} size={380} calm />
@@ -235,6 +259,11 @@
   .wrap { display: grid; grid-template-columns: minmax(280px, 400px) minmax(0, 1fr); gap: 28px; align-items: start; }
   .stage { display: grid; justify-items: center; gap: 14px; padding: 22px; border: 1px solid transparent; border-radius: 6px; background: var(--surface); }
   .side { display: grid; gap: 16px; }
+  .ready { animation: swapin 260ms var(--spring); }
+  .sk-seg { width: 130px; height: 43px; }
+  .sk-text { width: min(300px, 80%); height: 14px; margin: 2px 0; }
+  .sk-btn { width: 120px; height: 36px; }
+  .sk-cape { height: 114px; border-radius: 6px; }
   .box { display: grid; gap: 12px; padding: 22px; border: 1px solid transparent; border-radius: 6px; background: var(--surface); }
   .box h2 { margin: 0; font-size: 15px; font-weight: 650; color: var(--text); }
   .box p { margin: 0; }

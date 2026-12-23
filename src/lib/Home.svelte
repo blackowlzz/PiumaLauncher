@@ -6,6 +6,7 @@
   import NewInstanceModal from './NewInstanceModal.svelte'
   import Placeholder from './Placeholder.svelte'
   import SkinViewer from './SkinViewer.svelte'
+  import SkinSkeleton from './SkinSkeleton.svelte'
   import { api, type Instance, type ProjectHit, type RecentWorld, type SavedServer } from './api'
   import { ctx } from './contextmenu'
   import { instanceItems } from './instanceMenu'
@@ -72,6 +73,7 @@
   const entry = $derived(account ? skinOf(account.name) : undefined)
   const skin = $derived(entry?.state === 'ready' ? entry.png : makeSkin(account?.name ?? 'Steve'))
   const slim = $derived(entry?.state === 'ready' ? entry.slim : false)
+  const pending = $derived(!!account && (!entry || entry.state === 'loading'))
 
   let creating: string | null = $state(null)
 
@@ -224,7 +226,23 @@
       </div>
     {/if}
 
-    {#if packs.length}
+    {#if app.featuredPending}
+      <header class="bar">
+        <h2><Icon name="layout" size={17} />{t('Popular modpacks')}</h2>
+      </header>
+      <div class="packs" role="status" aria-label={t('Loading…')}>
+        {#each Array(3) as _}
+          <div class="pack">
+            <span class="skel sk-cover"></span>
+            <div class="pinfo">
+              <span class="skel sk-icon"></span>
+              <span class="txt"><span class="skel sk-line"></span><span class="skel sk-line short"></span></span>
+              <span class="skel sk-get"></span>
+            </div>
+          </div>
+        {/each}
+      </div>
+    {:else if packs.length}
       <header class="bar">
         <h2><Icon name="layout" size={17} />{t('Popular modpacks')}</h2>
         <button class="small" onclick={() => (app.page = 'explore')}>{t('Browse modpacks')}</button>
@@ -266,7 +284,11 @@
 
   <aside class="side">
     <section class="panel player">
-      <SkinViewer {skin} {slim} size={220} arrive={false} calm />
+      {#if pending}
+        <SkinSkeleton size={220} />
+      {:else}
+        <SkinViewer {skin} {slim} size={220} arrive={false} calm />
+      {/if}
       <span class="pname">{account?.name ?? 'Steve'}</span>
       <button class="wide" onclick={() => (app.page = 'wardrobe')}><NavIcon name="shirt" size={15} bare />{t('Wardrobe')}</button>
     </section>
@@ -358,6 +380,11 @@
   .pinfo { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px; }
   .picon { position: relative; width: 38px; height: 38px; flex: none; overflow: hidden; border-radius: 4px; }
   .picon img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .sk-cover { aspect-ratio: 16 / 9; border-radius: 0; }
+  .sk-icon { width: 38px; height: 38px; flex: none; }
+  .sk-line { width: 80%; height: 11px; margin: 3px 0; }
+  .sk-line.short { width: 45%; }
+  .sk-get { width: 40px; height: 40px; flex: none; }
   .get { display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; }
 
   .versions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }

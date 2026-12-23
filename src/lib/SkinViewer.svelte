@@ -45,6 +45,25 @@
   const rotX = ([x, y, z]: V3, a: number): V3 => [x, y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)]
   const rotY = ([x, y, z]: V3, a: number): V3 => [x * Math.cos(a) + z * Math.sin(a), y, -x * Math.sin(a) + z * Math.cos(a)]
   const LIGHT: V3 = [-0.3, -0.8, 0.52]
+  const SHADES = 32
+  const tints = new WeakMap<HTMLCanvasElement | HTMLImageElement, HTMLCanvasElement[]>()
+
+  function shaded(src: HTMLCanvasElement | HTMLImageElement, shade: number) {
+    const i = Math.round(shade * SHADES)
+    if (!i) return src
+    let list = tints.get(src)
+    if (!list) tints.set(src, (list = []))
+    if (list[i]) return list[i]
+    const cv = document.createElement('canvas')
+    cv.width = src.width
+    cv.height = src.height
+    const c = cv.getContext('2d')!
+    c.drawImage(src, 0, 0)
+    c.globalCompositeOperation = 'source-atop'
+    c.fillStyle = `rgba(0,0,0,${i / SHADES})`
+    c.fillRect(0, 0, cv.width, cv.height)
+    return (list[i] = cv)
+  }
 
   let canvas: HTMLCanvasElement | undefined = $state()
   let atlas: HTMLCanvasElement | null = null
@@ -90,6 +109,11 @@
         flip(sx, sy + 4, 4, 12, dx + 8, dy + 4)
         flip(sx + 12, sy + 4, 4, 12, dx + 12, dy + 4)
       }
+    }
+    for (const [x, y, w, h] of [[0, 0, 32, 16], [0, 16, 64, 16], [16, 48, 32, 16]]) {
+      const area = c.getImageData(x, y, w, h)
+      for (let i = 3; i < area.data.length; i += 4) area.data[i] = 255
+      c.putImageData(area, x, y)
     }
     return cv
   }
@@ -217,7 +241,7 @@
       ctx.fill()
       ctx.restore()
 
-      type Item = { src: CanvasImageSource; k: number; depth: number; sx: number; sy: number; m: [number, number, number, number, number, number]; fw: number; fh: number; shade: number }
+      type Item = { src: CanvasImageSource; k: number; depth: number; sx: number; sy: number; m: [number, number, number, number, number, number]; fw: number; fh: number }
       const items: Item[] = []
       const headLook = calm ? [-0.2, 0.06] : [look.x * 0.5 * idle, look.y * -0.3 * idle]
       const place = (p0: V3, part: Part): V3 => {
@@ -257,12 +281,11 @@
           const vx = (Vv[0] - O[0]) * s, vy = (Vv[1] - O[1]) * s
           const light = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2])
           items.push({
-            src: isCape ? capeImg! : atlas!,
+            src: shaded(isCape ? capeImg! : atlas!, 1 - (0.6 + 0.4 * light)),
             k: isCape ? capeImg!.width / 64 : 1,
             depth: O[2] + (Uv[2] - O[2] + Vv[2] - O[2]) / 2,
             sx: part.uv[k][0], sy: part.uv[k][1], fw: f.fw, fh: f.fh,
             m: [ux / f.fw, uy / f.fw, vx / f.fh, vy / f.fh, ox + O[0] * s, oy + O[1] * s],
-            shade: 1 - (0.6 + 0.4 * light),
           })
         }
       }
@@ -271,10 +294,6 @@
       for (const it of items) {
         ctx.setTransform(...it.m)
         ctx.drawImage(it.src, it.sx * it.k, it.sy * it.k, it.fw * it.k, it.fh * it.k, -pad, -pad, it.fw + pad * 2, it.fh + pad * 2)
-        if (it.shade > 0.01) {
-          ctx.fillStyle = `rgba(0,0,0,${it.shade})`
-          ctx.fillRect(-pad, -pad, it.fw + pad * 2, it.fh + pad * 2)
-        }
       }
 
       ctx.setTransform(1, 0, 0, 1, 0, 0)

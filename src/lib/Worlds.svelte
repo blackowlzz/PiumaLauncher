@@ -182,7 +182,11 @@
   <input bind:this={picker} type="file" accept=".zip" hidden onchange={chooseFile} />
 </div>
 
-{#if loaded && !worlds.length}
+{#if !loaded}
+  <div class="grid" role="status" aria-label={t('Loading…')}>
+    {#each Array(3) as _}<span class="skel sk-card"></span>{/each}
+  </div>
+{:else if !worlds.length}
   <div class="empty">
     <div class="eart">{#if photoFor(undefined, 'worlds')}<img class="photo" data-bare use:thumb={{ src: photoFor(undefined, 'worlds') ?? '', w: 640 }} alt="" decoding="async" />{:else}<Art seed="worlds" />{/if}</div>
     <div class="etxt">
@@ -191,7 +195,7 @@
       <button class="primary" onclick={() => picker?.click()}><Icon name="download" size={15} />{t('Import world')}</button>
     </div>
   </div>
-{:else if loaded && !shown.length}
+{:else if !shown.length}
   <p class="muted">{t('No world matches "{query}".', { query: filter })}</p>
 {:else}
   <div class="grid">
@@ -293,6 +297,7 @@
   .card:hover { border-color: var(--line-strong); transform: translateY(-3px); }
   .card.wide { grid-column: 1 / -1; transform: none; }
   @keyframes cardin { from { opacity: 0; transform: translateY(12px); } }
+  .sk-card { height: 260px; border-radius: 6px; background: var(--surface); }
   .cover { position: relative; aspect-ratio: 16 / 7; display: grid; place-items: center; overflow: hidden; background: #000; }
   .card.wide .cover { aspect-ratio: auto; height: 140px; }
   .cover :global(.art) { position: absolute; inset: 0; }

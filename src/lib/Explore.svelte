@@ -275,11 +275,19 @@
           <ProjectCard index={n % 20} hit={h} busy={isBusy(h)} disabled={isBusy(h)} installed={isInstalled(h)} update={hasUpdate(h)} onInstall={() => act(h)} onOpen={() => openProject(h, type)} />
         {/each}
         {#if loading && !hits.length}
-          {#each Array(8) as _, n}<div class="sk" style:--d="{n * 40}ms"></div>{/each}
+          {#each Array(8) as _}<span class="skel sk"></span>{/each}
         {/if}
       </div>
     {:else}
       <div class="list" aria-busy={loading}>
+        {#if loading && !hits.length}
+          {#each Array(6) as _}
+            <div class="item row">
+              <span class="skel ph"></span>
+              <div class="grow"><span class="skel sk-line t"></span><span class="skel sk-line"></span><span class="skel sk-line s"></span></div>
+            </div>
+          {/each}
+        {/if}
         {#each hits as h, n (h.projectId)}
           <div class="item row rise" style:--d="{(n % 20) * 30}ms">
             {#if h.iconUrl}<img use:thumb={{ src: h.iconUrl, w: 96 }} alt="" width="48" height="48" decoding="async" />{:else}<div class="ph"></div>{/if}
@@ -396,11 +404,12 @@
   .progress { display: grid; gap: 8px; max-width: 560px; }
   .jx { padding: 4px 10px; font-size: 12px; }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 10px; }
-  .sk { position: relative; overflow: hidden; height: 122px; border-radius: 6px; background: var(--surface); border: 1px solid transparent; animation: skin 400ms ease both var(--d); }
-  .sk::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(128, 128, 128, 0.14) 50%, transparent 70%); animation: shimmer 1.5s infinite; }
+  .sk { height: 122px; border-radius: 6px; background: var(--surface); }
+  .sk-line { width: min(520px, 80%); height: 11px; margin: 5px 0; }
+  .sk-line.t { width: 180px; height: 13px; }
+  .sk-line.s { width: 120px; height: 9px; }
   .rise { animation: rowrise 450ms var(--spring) backwards var(--d); }
   @keyframes rowrise { from { opacity: 0; transform: translateY(10px); } }
-  @keyframes skin { from { opacity: 0; } }
   .list > .item { content-visibility: auto; contain-intrinsic-size: auto 96px; }
   .item img, .ph { width: 48px; height: 48px; border-radius: 6px; flex: none; background: var(--surface-2); object-fit: cover; }
   .desc { margin: 2px 0 6px; font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

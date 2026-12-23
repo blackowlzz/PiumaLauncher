@@ -101,7 +101,11 @@
     {/if}
   </div>
 
-  {#if loaded && !servers.length}
+  {#if !loaded}
+    <div class:rowsgrid={rows} class:grid={!rows} role="status" aria-label={t('Loading…')}>
+      {#each Array(rows ? 2 : 3) as _}<span class="skel" class:sk-row={rows} class:sk-card={!rows}></span>{/each}
+    </div>
+  {:else if !servers.length}
     <div class="empty">
       <p>{t('No servers yet')}</p>
       <p class="muted small">{instanceId ? t('Servers you add here or in the game show up in this list.') : t('Add a server once and join it from any instance.')}</p>
@@ -149,6 +153,8 @@
   .spin { display: grid; place-items: center; line-height: 0; transform: rotate(var(--r)); transition: transform 700ms var(--spring); }
   .spin :global(svg) { display: block; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 16px; }
+  .sk-row { height: 82px; border-radius: 6px; background: var(--surface); }
+  .sk-card { height: 240px; border-radius: 6px; background: var(--surface); }
   .rowsgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 12px; }
   .empty { display: grid; justify-items: center; gap: 6px; text-align: center; padding: 34px 20px; border: 1px dashed var(--line-strong); border-radius: 6px; }
 </style>
