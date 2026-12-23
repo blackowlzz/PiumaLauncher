@@ -213,6 +213,7 @@ pub fn build_args(prep: &Prepared, inst: &Instance, acc: &Account, session: Opti
     args.extend(flags::launch_flags(eff.flag_profile, &eff.tuning, java.major, java.is_graal));
     args.extend(inst.extra_jvm_args.split_whitespace().map(String::from));
     args.extend(prep.logging_arg.clone());
+    args.extend(legacy_forge_flags(inst.loader, &inst.mc_version).iter().map(|f| f.to_string()));
     args.extend(version_jvm);
     if session.is_some() {
         args.push("PiumaShim".into());
@@ -224,6 +225,14 @@ pub fn build_args(prep: &Prepared, inst: &Instance, acc: &Account, session: Opti
     }
     args.extend(inst.effective_launch().game_args());
     Ok(args)
+}
+
+fn legacy_forge_flags(loader: Loader, mc: &str) -> &'static [&'static str] {
+    if loader == Loader::Forge && mc.starts_with("1.6.") {
+        &["-Dfml.ignoreInvalidMinecraftCertificates=true", "-Dfml.ignorePatchDiscrepancies=true"]
+    } else {
+        &[]
+    }
 }
 
 fn java_target(required: u32, lwjgl3: bool, loader: Loader) -> u32 {
@@ -1313,6 +1322,14 @@ pub(crate) mod tests {
         assert_eq!(java_target(8, false, Loader::Vanilla), 8);
         assert_eq!(java_target(17, true, Loader::Forge), 17);
         assert_eq!(java_target(25, true, Loader::Fabric), 25);
+    }
+
+    #[test]
+    fn certificate_flags_only_for_forge_on_1_6() {
+        assert_eq!(legacy_forge_flags(Loader::Forge, "1.6.4").len(), 2);
+        assert!(legacy_forge_flags(Loader::Forge, "1.7.10").is_empty());
+        assert!(legacy_forge_flags(Loader::Forge, "1.16.5").is_empty());
+        assert!(legacy_forge_flags(Loader::Vanilla, "1.6.4").is_empty());
     }
 
     #[test]

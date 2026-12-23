@@ -151,9 +151,33 @@ fn maven_versions(xml: &str, art: &Artifact) -> Vec<String> {
     stable.into_iter().chain(other).collect()
 }
 
+fn has_installer(loader: Loader, mc: &str) -> bool {
+    loader != Loader::Forge || (numbers(mc) >= vec![1, 6, 1] && mc != "1.7.2")
+}
+
+fn matching(available: &[String], requested: &str, loader: Loader) -> Option<String> {
+    let build = format!("{requested}-");
+    available
+        .iter()
+        .find(|v| v.as_str() == requested)
+        .or_else(|| available.iter().find(|v| loader == Loader::Forge && v.starts_with(&build)))
+        .cloned()
+}
+
+fn without_minecraft_suffix(version: &str, mc: &str) -> String {
+    [format!("-{mc}"), format!("-{mc}.0")]
+        .iter()
+        .find_map(|suffix| version.strip_suffix(suffix.as_str()))
+        .unwrap_or(version)
+        .to_string()
+}
+
 pub async fn versions(client: &reqwest::Client, loader: Loader, mc: &str) -> Result<Vec<String>> {
     if !safe(mc) {
         return Err(Error::msg(format!("{} doesn't support version {mc}", loader.label())));
+    }
+    if !has_installer(loader, mc) {
+        return Ok(Vec::new());
     }
     if let Some(art) = artifact(loader, mc) {
         let xml = net::get_text(client, &art.metadata_url()).await?;
@@ -177,9 +201,9 @@ pub async fn install(
         return Err(Error::msg("Vanilla has no loader"));
     }
     let available = versions(client, loader, mc).await?;
-    let loader_version = match requested {
-        Some(v) if available.contains(&v) => v,
-        _ => available
+    let loader_version = match requested.and_then(|v| matching(&available, &v, loader)) {
+        Some(v) => v,
+        None => available
             .into_iter()
             .next()
             .ok_or_else(|| Error::msg(format!("{} doesn't support Minecraft {mc} yet", loader.label())))?,
@@ -190,7 +214,7 @@ pub async fn install(
 
     if let Some(art) = artifact(loader, mc) {
         let id = install_forge_like(client, &art, mc, &loader_version, progress).await?;
-        return Ok(Installed { id, loader_version });
+        return Ok(Installed { id, loader_version: without_minecraft_suffix(&loader_version, mc) });
     }
 
     let base = loader.meta_base().ok_or_else(|| Error::msg("Vanilla has no loader"))?;
@@ -223,6 +247,72 @@ fn installer_version_id(jar: &std::path::Path) -> Result<String> {
         })
         .ok_or_else(|| Error::msg("The installer doesn't describe a version"))?;
     if safe(&id) { Ok(id) } else { Err(Error::msg("invalid profile id")) }
+}
+
+struct Legacy {
+    version: serde_json::Value,
+    library: std::path::PathBuf,
+    entry: String,
+}
+
+fn legacy_version(info: &serde_json::Value, minecraft: &str) -> serde_json::Value {
+    let mut version = info.clone();
+    if version.get("inheritsFrom").is_none() {
+        version["inheritsFrom"] = minecraft.into();
+        if let Some(libraries) = version.get_mut("libraries").and_then(|l| l.as_array_mut()) {
+            libraries.retain(|l| ["url", "clientreq", "serverreq"].iter().any(|k| l.get(k).is_some()));
+        }
+    }
+    if minecraft == "1.7.10" {
+        if let Some(libraries) = version.get_mut("libraries").and_then(|l| l.as_array_mut()) {
+            for name in ["com.google.guava:guava:17.0", "org.apache.commons:commons-lang3:3.3.2"] {
+                let artifact = &name[..=name.rfind(':').unwrap_or_default()];
+                if !libraries.iter().any(|l| l["name"].as_str().is_some_and(|n| n.starts_with(artifact))) {
+                    libraries.push(serde_json::json!({ "name": name }));
+                }
+            }
+        }
+    }
+    version
+}
+
+fn legacy_profile(jar: &std::path::Path) -> Result<Option<Legacy>> {
+    use std::io::Read;
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(jar)?)?;
+    let Ok(mut entry) = archive.by_name("install_profile.json") else { return Ok(None) };
+    let mut text = String::new();
+    entry.read_to_string(&mut text)?;
+    let profile: serde_json::Value = serde_json::from_str(&text)?;
+    let Some(info) = profile.get("versionInfo") else { return Ok(None) };
+    let field = |name: &str| {
+        profile["install"][name]
+            .as_str()
+            .ok_or_else(|| Error::msg("The installer doesn't describe a version"))
+    };
+    let library = minecraft::maven_path(field("path")?)
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.components().all(|c| matches!(c, std::path::Component::Normal(_))))
+        .ok_or_else(|| Error::msg("invalid library name in the installer"))?;
+    Ok(Some(Legacy { version: legacy_version(info, field("minecraft")?), library, entry: field("filePath")?.to_string() }))
+}
+
+fn install_legacy(jar: &std::path::Path, legacy: &Legacy, root: &std::path::Path, id: &str) -> Result<()> {
+    let target = root.join("libraries").join(&legacy.library);
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent).map_err(Error::at(parent))?;
+    }
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(jar)?)?;
+    let partial = target.with_extension("jar.part");
+    let mut out = std::fs::File::create(&partial).map_err(Error::at(&partial))?;
+    std::io::copy(&mut archive.by_name(&legacy.entry)?, &mut out).map_err(Error::at(&partial))?;
+    drop(out);
+    crate::fsx::retry(|| std::fs::rename(&partial, &target)).map_err(Error::at(&target))?;
+
+    let dir = root.join("versions").join(id);
+    std::fs::create_dir_all(&dir).map_err(Error::at(&dir))?;
+    let json = dir.join(format!("{id}.json"));
+    std::fs::write(&json, serde_json::to_vec_pretty(&legacy.version)?).map_err(Error::at(&json))?;
+    Ok(())
 }
 
 async fn installer_java(client: &reqwest::Client, mc: &str, progress: Progress<'_>) -> Result<java::JavaInstall> {
@@ -279,6 +369,21 @@ async fn install_forge_like(
         return Ok(id);
     }
 
+    let reader = jar.clone();
+    let version_id = id.clone();
+    let legacy = tokio::task::spawn_blocking(move || -> Result<bool> {
+        let Some(legacy) = legacy_profile(&reader)? else { return Ok(false) };
+        install_legacy(&reader, &legacy, &paths::root(), &version_id)?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| Error::msg(e.to_string()))??;
+    if legacy {
+        minecraft::resolve(client, &id).await?;
+        tokio::fs::write(&marker, b"").await?;
+        return Ok(id);
+    }
+
     let java = installer_java(client, mc, progress).await?;
     minecraft::resolve(client, mc).await?;
     let root = paths::root();
@@ -318,6 +423,88 @@ async fn install_forge_like(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn forge_without_installer_is_not_offered() {
+        assert!(!has_installer(Loader::Forge, "1.5.1"));
+        assert!(!has_installer(Loader::Forge, "1.4.7"));
+        assert!(!has_installer(Loader::Forge, "1.5.2"));
+        assert!(has_installer(Loader::Forge, "1.6.1"));
+        assert!(!has_installer(Loader::Forge, "1.7.2"));
+        assert!(has_installer(Loader::Forge, "1.7.10"));
+        assert!(has_installer(Loader::Forge, "1.8.9"));
+        assert!(has_installer(Loader::Forge, "1.21.1"));
+        assert!(has_installer(Loader::Fabric, "1.14"));
+    }
+
+    #[test]
+    fn legacy_profile_without_parent_keeps_only_forge_libraries() {
+        let info = serde_json::json!({ "id": "1.6.4-Forge", "libraries": [
+            { "name": "net.minecraftforge:minecraftforge:9", "url": "https://maven.minecraftforge.net/" },
+            { "name": "net.minecraft:launchwrapper:1.8", "serverreq": true },
+            { "name": "org.lwjgl.lwjgl:lwjgl:2.9.0" },
+        ]});
+        let v = legacy_version(&info, "1.6.4");
+        assert_eq!(v["inheritsFrom"], "1.6.4");
+        assert_eq!(v["libraries"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn legacy_profile_with_parent_is_left_alone() {
+        let info = serde_json::json!({ "id": "x", "inheritsFrom": "1.8.9", "libraries": [{ "name": "a:b:1" }] });
+        assert_eq!(legacy_version(&info, "1.8.9"), info);
+    }
+
+    #[test]
+    fn early_1_7_10_builds_get_the_libraries_later_ones_declare() {
+        let names = |v: serde_json::Value| {
+            v["libraries"].as_array().unwrap().iter().map(|l| l["name"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+        };
+        let early = serde_json::json!({ "inheritsFrom": "1.7.10", "libraries": [] });
+        assert_eq!(names(legacy_version(&early, "1.7.10")), ["com.google.guava:guava:17.0", "org.apache.commons:commons-lang3:3.3.2"]);
+        let late = serde_json::json!({ "inheritsFrom": "1.7.10", "libraries": [
+            { "name": "com.google.guava:guava:17.0" }, { "name": "org.apache.commons:commons-lang3:3.3.2" },
+        ]});
+        assert_eq!(legacy_version(&late, "1.7.10"), late);
+        let other = serde_json::json!({ "inheritsFrom": "1.8.9", "libraries": [] });
+        assert_eq!(legacy_version(&other, "1.8.9"), other);
+    }
+
+    #[test]
+    fn legacy_install_writes_the_library_and_the_version() {
+        use std::io::Write;
+        let root = std::env::temp_dir().join(format!("piuma-legacy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let jar = root.join("installer.jar");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&jar).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        zip.start_file("install_profile.json", options).unwrap();
+        zip.write_all(br#"{"install":{"path":"net.minecraftforge:forge:1.8.9-1","filePath":"universal.jar","minecraft":"1.8.9"},"versionInfo":{"id":"1.8.9-forge","inheritsFrom":"1.8.9","libraries":[]}}"#).unwrap();
+        zip.start_file("universal.jar", options).unwrap();
+        zip.write_all(b"forge").unwrap();
+        zip.finish().unwrap();
+
+        let legacy = legacy_profile(&jar).unwrap().unwrap();
+        install_legacy(&jar, &legacy, &root, "1.8.9-forge").unwrap();
+        assert_eq!(std::fs::read(root.join("libraries/net/minecraftforge/forge/1.8.9-1/forge-1.8.9-1.jar")).unwrap(), b"forge");
+        assert!(root.join("versions/1.8.9-forge/1.8.9-forge.json").is_file());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn requested_forge_build_is_found_despite_the_minecraft_suffix() {
+        let list = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let old = list(&["10.13.4.1614-1.7.10", "10.13.2.1291"]);
+        assert_eq!(matching(&old, "10.13.4.1614", Loader::Forge).as_deref(), Some("10.13.4.1614-1.7.10"));
+        assert_eq!(matching(&old, "10.13.4.1614-1.7.10", Loader::Forge).as_deref(), Some("10.13.4.1614-1.7.10"));
+        assert_eq!(matching(&old, "10.13.2.1291", Loader::Forge).as_deref(), Some("10.13.2.1291"));
+        assert_eq!(matching(&old, "10.13.4.161", Loader::Forge), None);
+        assert_eq!(matching(&list(&["21.1.0-beta"]), "21.1.0", Loader::NeoForge), None);
+        assert_eq!(without_minecraft_suffix("10.13.4.1614-1.7.10", "1.7.10"), "10.13.4.1614");
+        assert_eq!(without_minecraft_suffix("12.18.0.2000-1.10.0", "1.10"), "12.18.0.2000");
+        assert_eq!(without_minecraft_suffix("52.1.22", "1.21.1"), "52.1.22");
+    }
 
     #[test]
     fn safe_rejects_path_tricks() {

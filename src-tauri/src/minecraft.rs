@@ -261,7 +261,7 @@ impl LibFile {
     }
 }
 
-fn maven_path(name: &str) -> Option<String> {
+pub(crate) fn maven_path(name: &str) -> Option<String> {
     let (coords, ext) = name.split_once('@').unwrap_or((name, "jar"));
     let p: Vec<&str> = coords.split(':').collect();
     if p.len() < 3 {
@@ -345,6 +345,11 @@ impl VersionJson {
             (p, c) => c.or(p),
         };
 
+        let logging = match self.logging {
+            Some(l) if l.client.is_some() || !has_vulnerable_log4j(&libraries) => Some(l),
+            _ => parent.logging,
+        };
+
         VersionJson {
             id: self.id,
             inherits_from: None,
@@ -356,10 +361,19 @@ impl VersionJson {
             downloads: self.downloads.or(parent.downloads),
             libraries,
             java_version: self.java_version.or(parent.java_version),
-            logging: self.logging.or(parent.logging),
+            logging,
             kind: self.kind.or(parent.kind),
         }
     }
+}
+
+fn has_vulnerable_log4j(libraries: &[Library]) -> bool {
+    libraries
+        .iter()
+        .find_map(|l| l.name.strip_prefix("org.apache.logging.log4j:log4j-core:"))
+        .and_then(|v| v.strip_prefix("2."))
+        .and_then(|v| v.split(['.', '-']).next()?.parse::<u32>().ok())
+        .is_some_and(|minor| minor < 15)
 }
 
 fn version_json_path(id: &str) -> PathBuf {
@@ -452,4 +466,28 @@ pub struct VersionEntry {
     pub id: String,
     pub kind: String,
     pub release_time: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn merged_logging(parent_log4j: &str, child_libraries: &str) -> bool {
+        let parent: VersionJson = serde_json::from_str(&format!(
+            r#"{{"id":"p","libraries":[{{"name":"org.apache.logging.log4j:log4j-core:{parent_log4j}"}}],"logging":{{"client":{{"argument":"a","file":{{"id":"client-1.12.xml","url":"u"}}}}}}}}"#,
+        ))
+        .unwrap();
+        let child: VersionJson =
+            serde_json::from_str(&format!(r#"{{"id":"c","logging":{{}},"libraries":[{child_libraries}]}}"#)).unwrap();
+        child.merge_over(parent).logging.and_then(|l| l.client).is_some()
+    }
+
+    #[test]
+    fn mojang_log4j_config_survives_only_where_log4j_is_vulnerable() {
+        assert!(merged_logging("2.8.1", ""));
+        assert!(merged_logging("2.0-beta9", ""));
+        assert!(!merged_logging("2.8.1", r#"{"name":"org.apache.logging.log4j:log4j-core:2.15.0"}"#));
+        assert!(!merged_logging("2.19.0", ""));
+        assert!(!merged_logging("2.22.1", ""));
+    }
 }
